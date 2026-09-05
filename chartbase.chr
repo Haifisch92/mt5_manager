@@ -1,0 +1,92 @@
+<chart>
+symbol=EURUSD
+
+period_type=1
+period_size=24
+
+background_color=0
+foreground_color=16777215
+barup_color=16748574
+bardown_color=255
+bullcandle_color=16748574
+bearcandle_color=255
+grid_color=4294967295
+
+<expert>
+name=MACD Sample
+path=Experts\Examples\MACD\MACD Sample.ex5
+expertmode=1
+<inputs>
+InpLots=0.01
+InpTakeProfit=50
+InpTrailingStop=30
+InpMACDOpenLevel=3
+InpMACDCloseLevel=2
+InpMATrendPeriod=26
+</inputs>
+</expert>
+
+<window>
+height=100.000000
+objects=0
+
+<indicator>
+name=Main
+apply=1
+show_data=1
+</indicator>
+
+<indicator>
+name=Custom Indicator
+path=Indicators\trend_line.ex5
+<graph>
+name=signal buy
+draw=0
+style=0
+width=1
+color=16748574
+</graph>
+
+<graph>
+name=signal sell
+draw=0
+style=0
+width=1
+color=255
+</graph>
+
+<graph>
+name=trend up
+draw=1
+style=0
+width=1
+color=16748574
+</graph>
+
+<graph>
+name=trend down
+draw=1
+style=0
+width=1
+color=255
+</graph>
+</indicator>
+
+</window>
+</chart>
+
+#period_type	0 = minuti - e la size impostabile a 1-5-15-30 in base ai minuti desiderati
+				1 = ore - size impostabile a 1-4-24 in base al time frame desiderato con 24 = giornaliero
+				2 = settimana - size a 1 = settimanale
+				3 = mese - size a 1 = mensile
+
+
+#expertmode		maschera di bit 1 (consenti algotrade) 2 (importa dll) 32 (consenti webrequest)
+				puoi sommare quindi 33 (1 + 32) algotrade + webrequest
+				fonte gpt da verificare !!!
+
+#expertinput	possono anche essere omessi ma i nomi devono essere quelli delle variabili di input
+
+#	per gli indicatori dobbiamo avere a disposizione gli oggetti grafici coi vari parametri e gli input se non vengono passati 
+	vanno i valori di default gli oggetti grafici se non vengono passati possono non vedersi a grafico o avere lo stesso colore 
+	dello sfondo tutti i dati vengono passati da json e poi viene costruito il file .

@@ -1,0 +1,38 @@
+{
+	"common" : {
+		"login" : "",
+		"password" : "",
+		"server" : ""
+	},
+	"expert" : {
+		"allow_live_trading" : "1",
+		"allow_dll" : "0",
+		"enabled" : "1"
+	},
+	"profile" : {
+		"charts" : [
+			{
+				"symbol" : "EURUSD",
+				"time_frame" : "D1",
+				"expert_name" : "",
+				"expert_path" : "",
+				"expert_mode" : 1,
+				"expert_input" : {},
+				"indicator_name" : "",
+				"indicator_path" : "",
+				"indicator_graph" : []
+			},
+			{
+				"symbol" : "GBPUSD",
+				"time_frame" : "D1",
+				"expert_name" : "",
+				"expert_path" : "",
+				"expert_mode" : 1,
+				"expert_input" : {},
+				"indicator_name" : "",
+				"indicator_path" : "",
+				"indicator_graph" : []
+			}	
+		]
+	}
+}
