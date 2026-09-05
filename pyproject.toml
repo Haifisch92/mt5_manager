@@ -1,5 +1,5 @@
 [project]
-name = "mt-agent"
+name = "mt5-manager"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
