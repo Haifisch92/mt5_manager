@@ -1,7 +1,7 @@
 import subprocess
 import json
 import time
-from typing import TextIO, BinaryIO
+from typing import BinaryIO
 
 
 def move_contents(source_path: str, target_path: str):
@@ -48,7 +48,7 @@ def delete_mt(user: str, account_id: int) -> int:
         return -1
     return 0
 
-def start_mt(user: str, account_id: int, set_file: BinaryIO | None = None, config_file: TextIO | None = None) -> int:
+def start_mt(user: str, account_id: int, config_data: dict) -> int:
     
     terminalpath = f"C:\\Terminal\\{user}-{account_id}"
     print(f"[*] Avvio della metatrader {user}-{account_id} in corso...")
@@ -66,7 +66,7 @@ def start_mt(user: str, account_id: int, set_file: BinaryIO | None = None, confi
     print("\tprocesso metatrader: ", pid_mt)
     return 0
 
-def create_mt(user: str, account_id: int, broker_name: str) -> str:
+def create_mt(user: str, account_id: int, broker_name: str, broker_data: BinaryIO | None = None) -> str:
 
     print(f"[1] Copia della metatrader {user}-{account_id} in corso...")
     destination_terminalpath = f"C:\\Terminal\\{user}-{account_id}"

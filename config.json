@@ -14,10 +14,10 @@
 			{
 				"symbol" : "EURUSD",
 				"time_frame" : "D1",
-				"expert_name" : "",
-				"expert_path" : "",
+				"expert_name" : "MACD Sample",
+				"expert_path" : "Experts\\Examples\\MACD\\MACD Sample.ex5",
 				"expert_mode" : 1,
-				"expert_input" : {},
+				"expert_input" : ["InpLots=0.01","InpTakeProfit=50","InpTrailingStop=30","InpMATrendPeriod=26"],
 				"indicator_name" : "",
 				"indicator_path" : "",
 				"indicator_graph" : []
@@ -28,10 +28,15 @@
 				"expert_name" : "",
 				"expert_path" : "",
 				"expert_mode" : 1,
-				"expert_input" : {},
-				"indicator_name" : "",
-				"indicator_path" : "",
-				"indicator_graph" : []
+				"expert_input" : [],
+				"indicator_name" : "Custom Indicator",
+				"indicator_path" : "Indicators\\trend_line.ex5",
+				"indicator_graph" : [
+					["name=signal buy","draw=0","style=0","width=1","color=16748574"],
+					["name=signal sell","draw=0","style=0","width=1","color=255"],
+					["name=trend up","draw=1","style=0","width=1","color=16748574"],
+					["name=trend down","draw=1","style=0","width=1","color=255"]
+				]
 			}	
 		]
 	}
