@@ -4,8 +4,9 @@ from pathlib import Path
 import json
 import time
 from typing import BinaryIO
+from context import MTcontext
 
-class MTmanager:
+class MTmanager(MTcontext):
 	mt_instances = {}
 
 	def __init__(self, user : str, mt_srcpath : str, mt_dstpath : str | None = None,
@@ -25,7 +26,7 @@ class MTmanager:
 
 	def set_config(self, account_id : int, config_data : dict) -> int:
 
-		if self.user in self.mt_instances && f"{self.user}.{account_id}" in self.mt_instances[self.user]:
+		if self.user in self.mt_instances and f"{self.user}.{account_id}" in self.mt_instances[self.user]:
 			self.mt_instances[self.user][f"{self.user}.{account_id}"]["config"] = config_data
 			self.logger.info(f"config for {self.user}.{account_id} set correctly")
 			return 0
@@ -120,22 +121,40 @@ class MTmanager:
 		return 0
 
 	def start_mt(self, account_id: int) -> int:
+
+		terminalpath = f"{self.mt_dstpath}/{self.user}.{account_id}"
+		mtconfig = self.mt_instances[self.user][f"{self.user}.{account_id}"]["config"]
+		self.create_mtconfig(terminalpath, mtconfig)
+		self.create_mtprofile(terminalpath, mtconfig)
+
+		self.logger.info(f"start metatrader {self.user}.{account_id}")
+		config_path = terminalpath.replace("/", "\\")
+		cmd = f"(Start-Process -FilePath '{terminalpath}/terminal64.exe' -ArgumentList '/portable /config:{config_path}\\config.ini' -PassThru).id"
+
+		output = subprocess.run(
+			["powershell", "-Command", cmd],
+			capture_output = True,
+			text = True
+		)
+
+		
+		time.sleep(30)
+		# delete config.ini file from metatrader app
+		del_config = subprocess.run(
+			["powershell", "-Command", f"Remove-Item -Path '{terminalpath}/config.ini' -Force"],
+			capture_output = True,
+			text = True
+		)
+		if del_config.returncode != 0:
+			self.logger.error(del_config.stderr)
+
+		if output.returncode != 0:
+			self.logger.error(output.stderr)
+			return -1	
 	    
-	    terminalpath = f"{self.mt_dstpath}/{self.user}.{account_id}"
-	    self.logger.info(f"start metatrader {self.user}.{account_id}")
-	    cmd = f"(Start-Process -FilePath '{terminalpath}/terminal64.exe' -ArgumentList '/portable' -PassThru).id"
-	    output = subprocess.run(
-	        ["powershell", "-Command", cmd],
-	        capture_output = True,
-	        text = True
-	    )
-	    if output.returncode != 0:
-	        self.logger.error(output.stderr)
-	        return -1
-	    
-	    pid_mt = output.stdout.strip()
-	    self.logger.info(f"running metatrader, pid: {pid_mt}")
-	    return 0
+		pid_mt = output.stdout.strip()
+		self.logger.info(f"running metatrader, pid: {pid_mt}")
+		return 0
 
 	def stop_mt(self, pid: int) -> int:
 	    
@@ -181,13 +200,19 @@ class MTmanager:
 	        check=True,
 	    )
 
-base_logger = logging.getLogger("MTmanager")
-base_logger.setLevel(logging.DEBUG)
-file_handler = logging.FileHandler("manager.log")
-file_handler.setFormatter(
-		logging.Formatter('%(asctime)s [%(name)s] %(levelname)s : %(message)s')
-	)
-base_logger.addHandler(file_handler)
+if __name__ == "__main__":
+	base_logger = logging.getLogger("MTmanager")
+	base_logger.setLevel(logging.DEBUG)
+	file_handler = logging.FileHandler("manager.log")
+	file_handler.setFormatter(
+			logging.Formatter('%(asctime)s [%(name)s] %(levelname)s : %(message)s')
+		)
+	base_logger.addHandler(file_handler)
 
-my_metatrader = MTmanager("gabriel", "C:/Terminal", "C:/Terminal", "C:/TerminalExperts", "C:/TerminalIndicators")
-my_metatrader.create_mt(775777, "x")
+	with open("config.json", "r") as file:
+		data = json.load(file)
+
+	my_metatrader = MTmanager("gabriel", "C:/Terminal", "C:/Terminal", "C:/TerminalExperts", "C:/TerminalIndicators")
+	my_metatrader.create_mt(511208232, "FTMO")
+	my_metatrader.set_config(511208232, data)
+	my_metatrader.start_mt(511208232)

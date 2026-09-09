@@ -36,7 +36,8 @@ class MTcontext:
 
 		with open(f"{mt_path}\\config.ini", "w") as configfile:
 			config.write(configfile, space_around_delimiters=False)
-	def create_mtprofile(mt_path : str, data : dict) -> None:
+
+	def create_mtprofile(self, mt_path : str, data : dict) -> None:
 		"""
 		Create a profile to define how many charts
 		metatrader should open, along with their properties,
@@ -144,14 +145,14 @@ class MTcontext:
 			chart_name.append(file_name)
 
 	def licenseday_left(self) -> int:
-	days_remaining = -1
+		days_remaining = -1
 
 		ps_command = """
-	    Get-CimInstance SoftwareLicensingProduct | 
-	        Where-Object { $_.PartialProductKey -and $_.Name -like "*Windows*" } | 
-	        Select-Object Name, LicenseStatus, GracePeriodRemaining | 
-	        ConvertTo-Json
-		"""
+			Get-CimInstance SoftwareLicensingProduct | 
+			Where-Object { $_.PartialProductKey -and $_.Name -like "*Windows*" } | 
+			Select-Object Name, LicenseStatus, GracePeriodRemaining | 
+			ConvertTo-Json
+			"""
 		result = subprocess.run(
 			["powershell", "-Command", ps_command],
 			capture_output=True,
