@@ -3,10 +3,23 @@ import configparser
 from pathlib import Path
 import MetaTrader5 as mt5
 import subprocess
+import base64
 
 class MTcontext:
-	def __init__(self):
-		pass
+	def __init__(self, logger):
+		self._logger = logging.getLogger(f"MTmanager.Default")
+
+	def create_serversdat(self, serversdat_base64 : str, path_dst : str) -> int:
+		"""
+		Create a binary file named servers.dat from a base64
+		encoded string
+		"""
+		servers_byte = base64.b64decode(serversdat_base64)
+		with open(f"{path_dst}/servers.dat", "wb") as file:
+			file.write(servers_byte)
+
+		return 0
+
 
 	def create_mtconfig(self, mt_path : str, data : dict) -> None:
 		"""
@@ -144,7 +157,7 @@ class MTcontext:
 		
 			chart_name.append(file_name)
 
-	def licenseday_left(self) -> int:
+	def vm_dayleft(self) -> int:
 		days_remaining = -1
 
 		ps_command = """
@@ -165,40 +178,28 @@ class MTcontext:
 
 			minutes_remaining = data["GracePeriodRemaining"]
 			days_remaining = minutes_remaining // 1440  # 1440 minuti in un giorno
-			print(f"Giorni rimanenti: {days_remaining} giorni")
-
+		
 		return days_remaining
 
-	def mt_info(self, login, password, server) -> int:
-		# 1. Inizializza la connessione a MetaTrader 5
+
+	def mt_info(self, login, password, server) -> dict:
+		data = {}
+
 		if not mt5.initialize():
-			print("Inizializzazione fallita, codice errore:", mt5.last_error())
-			return -1
+			self._logger.info(f"mt info, init failed error code: {mt5.last_error()}")
+			return data
 
 		mt5.login(login=login, password=password, server=server)
 
 		account_info = mt5.account_info()
 
 		if account_info is not None:
-			balance = account_info.balance
+			data["balance"] = account_info.balance
+			data["equity"] = account_info.equity
+			data["margin"] = account_info.margin_free
 	    
-			print(f"Account: {account_info.login}")
-			print(f"Saldo (Balance): {balance}")
-			print(f"Equity: {account_info.equity}")
-			print(f"Margine Libero: {account_info.margin_free}")
 		else:
-			print("Impossibile recuperare le info dell'account, codice errore:", mt5.last_error())
+			self._logger.info(f"mt info, error on get account info error code: {mt5.last_error()}")
 
 		mt5.shutdown()
-		return 0
-
-if __name__ == "__main__":
-
-	with open("config.json", "r") as file:
-		data = json.load(file)
-
-	path ="C:\\Terminal\\FTMO Global Markets MT5 Terminal"
-	#create_mtprofile(path, data)
-	#create_mtconfig(path, data)
-
-	mt_info(data["common"]["login"], data["common"]["password"], data["common"]["server"])
+		return data

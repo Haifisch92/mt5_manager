@@ -2,7 +2,8 @@
 	"common" : {
 		"login" : "",
 		"password" : "",
-		"server" : ""
+		"server" : "",
+		"servers_dat": ""
 	},
 	"expert" : {
 		"allow_live_trading" : "1",
