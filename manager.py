@@ -160,7 +160,7 @@ class MTmanager(MTcontext):
 		time.sleep(5)
 
 		# copy indicators and experts on new metatrader app
-		if self.expert_srcpath != None:
+		if self.expert_path != None:
 			self._logger.info(f"copy experts on new metatrader {unique_id}")
 			destination = f"{self.terminal_dst}/{unique_id}/MQL5/Experts"
 			self.move_contents(self.expert_path, destination)
@@ -168,7 +168,7 @@ class MTmanager(MTcontext):
 			self._logger.info(f"can not copy experts on new metatrader {unique_id}, missing experts source path")
 
 
-		if self.indicator_srcpath != None:
+		if self.indicator_path != None:
 			self._logger.info(f"copy indicators on new metatrader {unique_id}")
 			destination = f"{self.terminal_dst}/{unique_id}/MQL5/Indicators"
 			self.move_contents(self.indicator_path, destination)
@@ -332,7 +332,8 @@ if __name__ == "__main__":
 	manager = MTmanager(terminal_src = "C:/Terminal", expert_path = "C:/TerminalExperts", indicator_path = "C:/TerminalIndicators")
 	manager.user = "gabriel"
 	manager.account = 123456
-	#manager.create_mt()
-	#manager.set_config(data)
-	#manager.start_mt()
-	#print(manager.vm_dayleft())
+	manager.create_mt()
+	manager.set_config(data)
+	manager.start_mt()
+	manager.stop_mt()
+	manager.delete_mt()

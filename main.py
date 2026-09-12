@@ -16,10 +16,9 @@ templates = Jinja2Templates(directory="templates")
 
 # Initialize central MTmanager instance
 manager = MTmanager(
-    terminal_src=os.getenv("MT5_TERMINAL_SRC", "C:/Terminal"),
-    terminal_dst=os.getenv("MT5_TERMINAL_DST", "C:/Terminal"),
-    expert_path=os.getenv("MT5_EXPERT_PATH", "C:/TerminalExperts"),
-    indicator_path=os.getenv("MT5_INDICATOR_PATH", "C:/TerminalIndicators")
+    terminal_src="C:/Terminal",
+    expert_path="C:/TerminalExperts",
+    indicator_path="C:/TerminalIndicators"
 )
 
 # da lasciare solo user e config?
@@ -96,6 +95,7 @@ def start_terminal(terminal_id: int):
     except KeyError as ke:
         raise HTTPException(status_code=404, detail=str(ke))
     except Exception as e:
+        print(e)
         raise HTTPException(status_code=500, detail=f"Errore durante l'avvio: {str(e)}")
 
 
