@@ -1,140 +1,185 @@
-import subprocess
-import uuid
-from typing import Dict
+import os
+from typing import Optional
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="MT5 Manager API", version="1.0.0")
+from manager import MTmanager
 
-# Mount dei file statici e dei template Jinja2
+app = FastAPI(title="MT5 Manager API", version="2.0.0")
+
+# Mount static files and Jinja2 templates
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
-# Storage in memoria per i terminali
-mt_instances: Dict[str, dict] = {
-    "0001": {
-        "id": "0001",
-        "name": "prova",
-        "path": "C:\\Program Files\\MetaTrader 5\\terminal64.exe",
-        "login": 50123456,
-        "password": "secretpassword123",
-        "server": "MetaQuotes-Demo",
-        "status": "Stopped",
-        "pid": None,
-        "balance": "-",
-        "profit": "-",
-        "equity": "-",
-        "margin": "-"
-    }
-}
+# Initialize central MTmanager instance
+manager = MTmanager(
+    terminal_src=os.getenv("MT5_TERMINAL_SRC", "C:/Terminal"),
+    terminal_dst=os.getenv("MT5_TERMINAL_DST", "C:/Terminal"),
+    expert_path=os.getenv("MT5_EXPERT_PATH", "C:/TerminalExperts"),
+    indicator_path=os.getenv("MT5_INDICATOR_PATH", "C:/TerminalIndicators")
+)
 
-# Modello Pydantic con i 5 parametri di configurazione
+# da lasciare solo user e config?
 class MTCreateSchema(BaseModel):
-    name: str = Field(..., description="1. Nome dell'istanza (es. MetaTrader5.1)")
-    path: str = Field(..., description="2. Percorso dell'eseguibile terminal64.exe")
-    login: int = Field(..., description="3. Numero di conto MT5")
-    password: str = Field(..., description="4. Password dell'account MT5")
-    server: str = Field(..., description="5. Server Broker (es. MetaQuotes-Demo)")
+    user: str = Field(..., description="Nome utente o proprietario (es. gabriel)")
+    account_id: int = Field(..., description="ID conto MT5 / Login numerico")
+    server_name: Optional[str] = Field(None, description="Nome Broker / Server (es. FTMO, MetaQuotes-Demo)")
+    servers_dat: Optional[str] = Field(None, description="Contenuto file servers.dat in formato Base64")
+    config: Optional[dict] = Field(None, description="Dizionario configurazione JSON MT5")
+
+
+class MTUpdateConfigSchema(BaseModel):
+    config: dict = Field(..., description="Nuova configurazione JSON per il terminale")
 
 
 @app.get("/", response_class=HTMLResponse)
-async def get_dashboard(request: Request):
-    return templates.TemplateResponse(request=request, name="index.html")
+def get_dashboard(request: Request):
+    """Serve the main dashboard page."""
+    response = templates.TemplateResponse(request=request, name="index.html")
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
 
 @app.get("/api/terminals")
-async def list_terminals():
-    return list(mt_instances.values())
+def list_terminals():
+    """List all managed MT5 instances with their current status."""
+    return
+    """
+    return JSONResponse(
+        content=manager.get_status(),
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate, max-age=0"}
+    )
+    """
 
 
-# METODO 1: create_mt (Riceve 5 parametri)
 @app.post("/api/terminals")
-async def create_mt(data: MTCreateSchema):
-    terminal_id = str(uuid.uuid4())[:8]
-    instance = {
-        "id": terminal_id,
-        "name": data.name,
-        "path": data.path,
-        "login": data.login,
-        "password": data.password,
-        "server": data.server,
-        "status": "Stopped",
-        "pid": None,
-        "balance": "-",
-        "profit": "-",
-        "equity": "-",
-        "margin": "-"
-    }
-    mt_instances[terminal_id] = instance
-    return {"status": "success", "message": f"Terminale '{data.name}' creato", "data": instance}
-
-
-# METODO 2: start_mt
-@app.post("/api/terminals/{terminal_id}/start")
-async def start_mt(terminal_id: str):
-    if terminal_id not in mt_instances:
-        raise HTTPException(status_code=404, detail="Terminale non trovato")
-
-    instance = mt_instances[terminal_id]
-    if instance["status"] == "Running":
-        return {"status": "warning", "message": "Il terminale è già in esecuzione"}
-
+def create_terminal(data: MTCreateSchema):
+    """
+    Create a new MT5 terminal instance folder with portable setup,
+    servers.dat and initial config.
+    """
     try:
-        # Comando per avviare MT5 con credenziali
-        cmd = [
-            instance["path"],
-            f"/login:{instance['login']}",
-            f"/server:{instance['server']}",
-            f"/password:{instance['password']}"
-        ]
-        # In produzione: process = subprocess.Popen(cmd)
+        manager.user = data.user.strip()
+        manager.account = data.account_id
         
-        instance["pid"] = 8920
-        instance["status"] = "Running"
-        instance["balance"] = 10000.00
-        instance["profit"] = 0.00
-        instance["equity"] = 10000.00
-        instance["margin"] = 0.00
+        manager.create_mt()
+        if data.config:
+            manager.set_config(data.config)
+            
+        return {
+            "status": "success"
+        }
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Errore durante la creazione: {str(e)}")
 
-        return {"status": "success", "message": f"Terminale {instance['name']} avviato", "pid": instance["pid"]}
+
+@app.post("/api/terminals/{terminal_id}/start")
+def start_terminal(terminal_id: int):
+    """
+    Start the specified MT5 terminal in portable mode using its stored configuration.
+    No popup needed.
+    """
+    try:
+        # manager.user = data.user.strip()
+        manager.account = terminal_id
+        manager.start_mt()
+        return {
+            "status": "success"
+        }
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Errore durante l'avvio: {str(e)}")
 
 
-# METODO 3: stop_mt
 @app.post("/api/terminals/{terminal_id}/stop")
-async def stop_mt(terminal_id: str):
-    if terminal_id not in mt_instances:
-        raise HTTPException(status_code=404, detail="Terminale non trovato")
-
-    instance = mt_instances[terminal_id]
-    if instance["status"] == "Stopped":
-        return {"status": "warning", "message": "Il terminale è già fermo"}
-
+def stop_terminal(terminal_id: int):
+    """Stop the specified MT5 terminal process."""
     try:
-        # In produzione: subprocess.run(["taskkill", "/F", "/PID", str(instance["pid"])])
-        instance["pid"] = None
-        instance["status"] = "Stopped"
-        instance["balance"] = "-"
-        instance["profit"] = "-"
-        instance["equity"] = "-"
-        instance["margin"] = "-"
-
-        return {"status": "success", "message": f"Terminale {instance['name']} fermato"}
+        # manager.user = data.user.strip()
+        manager.account = terminal_id
+        manager.stop_mt()
+        return {
+            "status": "success"
+        }
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Errore durante l'arresto: {str(e)}")
 
 
-# METODO 4: delete_mt
 @app.delete("/api/terminals/{terminal_id}")
-async def delete_mt(terminal_id: str):
-    if terminal_id not in mt_instances:
-        raise HTTPException(status_code=404, detail="Terminale non trovato")
+def delete_terminal(terminal_id: int):
+    """Delete the terminal folder and remove it from manager state."""
+    try:
+        # manager.user = data.user.strip()
+        manager.account = terminal_id
+        manager.delete_mt()
+        return {
+            "status": "success"
+        }
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Errore durante l'eliminazione: {str(e)}")
 
-    if mt_instances[terminal_id]["status"] == "Running":
-        await stop_mt(terminal_id)
 
-    deleted = mt_instances.pop(terminal_id)
-    return {"status": "success", "message": f"Terminale '{deleted['name']}' eliminato"}
+@app.get("/api/terminals/{terminal_id}/config")
+def get_terminal_config(terminal_id: int):
+    """Retrieve the stored JSON configuration for a terminal."""
+    try:
+        # manager.user = data.user.strip()
+        manager.account = terminal_id
+        config = manager.mt_instances[manager.user][f"{manager.user}.{manager.account}"]["config"]
+        return config
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/api/terminals/{terminal_id}/config")
+def update_terminal_config(terminal_id: int, payload: MTUpdateConfigSchema):
+    """Update the stored JSON configuration for a terminal."""
+    try:
+        # manager.user = data.user.strip()
+        manager.account = terminal_id
+        result = manager.set_config(payload.config)
+        return result
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/config-template")
+def get_config_template():
+    """Return default config template to pre-populate the UI create form."""
+    return 
+
+
+@app.get("/api/status")
+def get_system_status():
+    """
+    Return VM license status and terminals summary.
+    """
+    return manager.vm_dayleft()
+
+
+@app.get("/api/status/export")
+def export_system_status():
+    """
+    Return sanitized snapshot of all terminal configurations
+    ready for VM rebuild without sensitive cleartext passwords.
+    """
+    return
+    """
+    return manager.get_status()
+    """

@@ -1,25 +1,46 @@
 <!DOCTYPE html>
 <html lang="it">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MT5 Manager</title>
-    <link rel="stylesheet" href="/static/styles.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <title>MT5 Fleet Manager</title>
+    <link rel="stylesheet" href="/static/styles.css?v=2.6">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
+
 <body>
 
     <header class="navbar">
         <div class="nav-brand">
-            <div class="logo"><span class="logo-badge">5</span></div>
-            <nav class="nav-links">
-                <a href="#" class="active">Terminals</a>
-                <a href="#">Configuration</a>
-                <a href="#">About</a>
-            </nav>
+            <div class="logo">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-chart-line"></i>
+                </div>
+                <div class="logo-text">
+                    <span class="brand-title">MT5 Manager</span>
+                    <span class="brand-subtitle">Sottotitolo da definire</span>
+                </div>
+            </div>
         </div>
+
+        <div class="nav-center">
+            <div class="system-badge license-badge" id="vmLicenseBadge" title="Giorni rimanenti licenza VM Windows">
+                <i class="fa-brands fa-windows"></i>
+                <span>Licenza VM: <strong id="vmDaysRemaining">Controllo...</strong></span>
+            </div>
+            <div class="system-badge fleet-badge" id="fleetStatsBadge" title="Stato terminali">
+                <i class="fa-solid fa-server"></i>
+                <span>Attivi: <strong id="activeTerminalsCount">0/0</strong></span>
+            </div>
+        </div>
+
         <div class="nav-actions">
-            <button class="btn btn-primary" onclick="openModal()">
+            <button class="btn btn-secondary" onclick="exportBackup()"
+                title="Esporta configurazione sanitizzata per backup VM">
+                <i class="fa-solid fa-download"></i> Backup VM
+            </button>
+            <button class="btn btn-primary" onclick="openCreateModal()">
                 <i class="fa-solid fa-plus"></i> Nuovo Terminale
             </button>
         </div>
@@ -27,47 +48,138 @@
 
     <main class="container">
         <div class="page-header">
-            <h1>MT5 Manager</h1>
+            <div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <h1>Terminali MT5</h1>
+                    <span class="live-pill" title="Aggiornamento dinamico in tempo reale attivo ogni 2s"><span class="live-dot"></span> Live Sync</span>
+                </div>
+                <p class="subtitle">Gestisci, avvia e monitora le istanze isolate in esecuzione</p>
+            </div>
+            <button class="btn btn-icon-only" onclick="refreshDashboard()" title="Aggiorna stato">
+                <i class="fa-solid fa-arrows-rotate" id="refreshIcon"></i>
+            </button>
         </div>
 
+        <!-- Terminals Grid -->
         <div class="terminals-grid" id="terminalsContainer"></div>
+
+        <!-- Empty State -->
+        <div class="empty-state" id="emptyState" style="display: none;">
+            <div class="empty-icon"><i class="fa-solid fa-terminal"></i></div>
+            <h3>Nessun terminale MT5 configurato</h3>
+            <p>Crea la tua prima istanza per avviare trading algoritmico o grafici automatizzati.</p>
+            <button class="btn btn-primary" onclick="openCreateModal()">
+                <i class="fa-solid fa-plus"></i> Crea Terminale
+            </button>
+        </div>
     </main>
 
-    <div class="modal" id="createModal">
-        <div class="modal-content">
+    <!-- Modal 1: Crea Nuovo Terminale -->
+    <div class="modal" id="createModal" aria-hidden="true">
+        <div class="modal-content modal-lg">
             <div class="modal-header">
-                <h2>Crea Nuovo Terminale MT5</h2>
-                <span class="close-btn" onclick="closeModal()">&times;</span>
+                <div class="modal-title-group">
+                    <i class="fa-solid fa-cube modal-icon"></i>
+                    <h2>Nuovo Terminale MT5</h2>
+                </div>
+                <button type="button" class="close-btn" onclick="closeCreateModal()"
+                    aria-label="Chiudi">&times;</button>
             </div>
+
             <form id="createForm" onsubmit="handleCreateMT(event)">
-                <div class="form-group">
-                    <label>1. Nome Istanza Terminale:</label>
-                    <input type="text" id="param_name" placeholder="es. MetaTrader5.3" required>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="param_user"><i class="fa-solid fa-user"></i> Utente / Proprietario:</label>
+                        <input type="text" id="param_user" placeholder="es. gabriel" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="param_account_id"><i class="fa-solid fa-hashtag"></i> ID Conto (Login
+                            numerico):</label>
+                        <input type="number" id="param_account_id" placeholder="es. 50987654" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="param_server"><i class="fa-solid fa-network-wired"></i> Server / Broker:</label>
+                        <input type="text" id="param_server" placeholder="es. MetaQuotes-Demo o FTMO" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="param_servers_dat"><i class="fa-solid fa-file-shield"></i> File servers.dat
+                            (opzionale):</label>
+                        <div class="file-input-wrapper">
+                            <input type="file" id="param_servers_dat" accept=".dat">
+                            <span class="file-status" id="fileStatusText">Nessun file selezionato</span>
+                        </div>
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label>2. Percorso Eseguibile (terminal64.exe):</label>
-                    <input type="text" id="param_path" placeholder="C:\Program Files\MetaTrader 5\terminal64.exe" required>
+
+                <div class="form-group config-editor-group">
+                    <div class="config-header">
+                        <label for="param_config"><i class="fa-solid fa-code"></i> Configurazione Iniziale
+                            (JSON):</label>
+                        <button type="button" class="btn-sm btn-ghost" onclick="resetDefaultConfigTemplate()">
+                            <i class="fa-solid fa-rotate-left"></i> Ripristina default
+                        </button>
+                    </div>
+                    <textarea id="param_config" class="json-textarea" spellcheck="false" rows="10" required></textarea>
+                    <div class="input-hint">Definisce login, expert advisor abilitati e profili dei grafici (.chr).
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label>3. ID Conto (Login):</label>
-                    <input type="number" id="param_login" placeholder="es. 50987654" required>
-                </div>
-                <div class="form-group">
-                    <label>4. Password Conto:</label>
-                    <input type="password" id="param_password" placeholder="••••••••" required>
-                </div>
-                <div class="form-group">
-                    <label>5. Server Broker:</label>
-                    <input type="text" id="param_server" placeholder="es. MetaQuotes-Demo" required>
-                </div>
+
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" onclick="closeModal()">Annulla</button>
-                    <button type="submit" class="btn btn-success">Crea Terminale</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeCreateModal()">Annulla</button>
+                    <button type="submit" class="btn btn-success" id="createSubmitBtn">
+                        <i class="fa-solid fa-check"></i> Crea Terminale
+                    </button>
                 </div>
             </form>
         </div>
     </div>
 
-    <script src="/static/script.js"></script>
+    <!-- Modal 2: Modifica Configurazione JSON -->
+    <div class="modal" id="editConfigModal" aria-hidden="true">
+        <div class="modal-content modal-lg">
+            <div class="modal-header">
+                <div class="modal-title-group">
+                    <i class="fa-solid fa-sliders modal-icon"></i>
+                    <h2>Modifica Configurazione</h2>
+                </div>
+                <button type="button" class="close-btn" onclick="closeEditConfigModal()"
+                    aria-label="Chiudi">&times;</button>
+            </div>
+
+            <div class="terminal-badge-header">
+                <span>Terminale: <strong id="editingTerminalName">-</strong></span>
+            </div>
+
+            <form id="editConfigForm" onsubmit="handleSaveConfig(event)">
+                <div class="form-group config-editor-group">
+                    <div class="config-header">
+                        <label for="edit_config_textarea"><i class="fa-solid fa-code"></i> Configurazione JSON:</label>
+                        <button type="button" class="btn-sm btn-ghost" onclick="formatEditJson()">
+                            <i class="fa-solid fa-indent"></i> Formatta JSON
+                        </button>
+                    </div>
+                    <textarea id="edit_config_textarea" class="json-textarea" spellcheck="false" rows="14"
+                        required></textarea>
+                    <div class="input-hint">Questa configurazione verrà applicata al prossimo avvio del terminale.</div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeEditConfigModal()">Annulla</button>
+                    <button type="submit" class="btn btn-primary" id="saveConfigSubmitBtn">
+                        <i class="fa-solid fa-floppy-disk"></i> Salva Configurazione
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notifications Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script src="/static/script.js?v=2.6"></script>
 </body>
+
 </html>
