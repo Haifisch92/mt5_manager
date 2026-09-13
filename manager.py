@@ -97,11 +97,12 @@ class MTmanager(MTcontext):
 		self.mt_instances[self._user][unique_id] = {
 		        "path": self.terminal_dst,
 		        "config": {}, 
-		        "log" : [],
+		        "logs" : {},
+		        "history" : {},
+		        "positions" : {}, 
 		        "running": False,
 		        "pid": None,
 		        "balance": "-",
-		        "profit": "-",
 		        "equity": "-",
 		        "margin": "-"	
 			}
@@ -310,6 +311,26 @@ class MTmanager(MTcontext):
 			check=True,
 		)
 
+	def update_instances(self):
+
+		for user in self.mt_instances:
+			for unique_id in self.mt_instances[user]:
+				mt_data = self.mt_instances[user][unique_id]
+
+				# update data only if metatrader is running
+				if mt_data["running"] == True:
+					account = mt_data["config"]["common"]["login"]
+					password = mt_data["config"]["common"]["password"]
+					server = mt_data["config"]["common"]["server"]
+
+					mt_info = self.mt_info(account, password, server)
+					# update mt instaces values
+					self.mt_instances[user][unique_id]["balance"] = mt_info["balance"]
+					self.mt_instances[user][unique_id]["equity"] = mt_info["equity"]
+					self.mt_instances[user][unique_id]["margin"] = mt_info["margin"]
+
+
+
 if __name__ == "__main__":
 
 	with open("config.json", "r") as file:
@@ -331,9 +352,11 @@ if __name__ == "__main__":
 
 	manager = MTmanager(terminal_src = "C:/Terminal", expert_path = "C:/TerminalExperts", indicator_path = "C:/TerminalIndicators")
 	manager.user = "gabriel"
-	manager.account = 123456
-	manager.create_mt()
-	manager.set_config(data)
-	manager.start_mt()
-	manager.stop_mt()
-	manager.delete_mt()
+	manager.account = 7779578
+	#manager.create_mt()
+	#manager.set_config(data)
+	#manager.start_mt()
+	#manager.update_instances()
+	#print(manager.mt_instances)
+	#manager.stop_mt()
+	#manager.delete_mt()

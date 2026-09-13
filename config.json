@@ -21,6 +21,7 @@
 				"expert_input" : ["InpLots=0.01","InpTakeProfit=50","InpTrailingStop=30","InpMATrendPeriod=26"],
 				"indicator_name" : "",
 				"indicator_path" : "",
+				"indicator_input" : [],
 				"indicator_graph" : []
 			},
 			{
@@ -32,6 +33,7 @@
 				"expert_input" : [],
 				"indicator_name" : "Custom Indicator",
 				"indicator_path" : "Indicators\\trend_line.ex5",
+				"indicator_input" : [],
 				"indicator_graph" : [
 					["name=signal buy","draw=0","style=0","width=1","color=16748574"],
 					["name=signal sell","draw=0","style=0","width=1","color=255"],

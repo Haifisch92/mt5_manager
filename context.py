@@ -4,6 +4,7 @@ from pathlib import Path
 import MetaTrader5 as mt5
 import subprocess
 import base64
+from datetime import datetime
 
 class MTcontext:
 	def __init__(self, logger):
@@ -86,6 +87,7 @@ class MTcontext:
 			load_indicator = data["profile"]["charts"][i]["indicator_path"] != ""
 			indicator_name = data["profile"]["charts"][i]["indicator_name"]
 			indicator_path = data["profile"]["charts"][i]["indicator_path"]
+			indicator_input = data["profile"]["charts"][i]["indicator_input"]
 			indicator_graph = data["profile"]["charts"][i]["indicator_graph"]
 
 			scale = 4 		# zoom (0-5)
@@ -115,10 +117,11 @@ class MTcontext:
 				lines.append(f"name={expert_name}")
 				lines.append(f"path={expert_path}")
 				lines.append(f"expertmode={expert_mode}")
-				lines.append("<inputs>")
-				for inp in expert_input:
-					lines.append(inp)
-				lines.append("</inputs>")
+				if expert_input:
+					lines.append("<inputs>")
+					for inp in expert_input:
+						lines.append(inp)
+					lines.append("</inputs>")
 				lines.append("</expert>")
 
 			# blocco finestra e indicatori
@@ -132,12 +135,16 @@ class MTcontext:
 				lines.append("<indicator>")
 				lines.append(f"name={indicator_name}")
 				lines.append(f"path={indicator_path}")
-			
-				for graph in indicator_graph:
-					lines.append("<graph>")
-					lines += graph
-					lines.append("</graph>")
-
+				if indicator_input:
+					lines.append("<inputs>")
+					for inp in indicator_input:
+						lines.append(inp)
+					lines.append("</inputs>")
+				if indicator_graph:
+					for graph in indicator_graph:
+						lines.append("<graph>")
+						lines += graph
+						lines.append("</graph>")
 				lines.append("</indicator>")
 
 			lines.append("</window>")
@@ -181,7 +188,6 @@ class MTcontext:
 		
 		return days_remaining
 
-
 	def mt_info(self, login, password, server) -> dict:
 		data = {}
 
@@ -200,6 +206,149 @@ class MTcontext:
 	    
 		else:
 			self._logger.info(f"mt info, error on get account info error code: {mt5.last_error()}")
+		mt5.shutdown()
+		return data		
+
+	def mt_logs(self, login, password, server) -> dict:
+		data = {}
+
+		if not mt5.initialize():
+			self._logger.info(f"mt info, init failed error code: {mt5.last_error()}")
+			return data
+
+		mt5.login(login=login, password=password, server=server)
+
+		account_info = mt5.account_info()
+
+		if account_info is not None:
+			data["balance"] = account_info.balance
+			data["equity"] = account_info.equity
+			data["margin"] = account_info.margin_free
+	    
+		else:
+			self._logger.info(f"mt info, error on get account info error code: {mt5.last_error()}")
+
+
+		date_from = datetime(2010, 1, 1)
+		date_to = datetime.now()
+
+		deals = mt5.history_deals_get(date_from, date_to)
+		positions = {}
+		if deals:
+		    for deal in deals:
+		        # Salta i movimenti di saldo (depositi/prelievi)
+		        if not deal.symbol:
+		            continue
+
+		        pos_id = deal.position_id
+		        if pos_id not in positions:
+		            positions[pos_id] = {'in': None, 'out': None}
+
+		        if deal.entry == mt5.DEAL_ENTRY_IN:
+		            positions[pos_id]['in'] = deal._asdict()
+
+		        elif deal.entry in (mt5.DEAL_ENTRY_OUT, mt5.DEAL_ENTRY_OUT_BY):
+		            positions[pos_id]['out'] = deal._asdict()
+
+		data["history"] = positions
+
+
+
+
+
+		# ---------------------------------------------------------
+		# 1. POSIZIONI APERTE (Trade a mercato)
+		# ---------------------------------------------------------
+		positions = mt5.positions_get()
+
+		if positions is None:
+		    print("Errore nel recupero delle posizioni:", mt5.last_error())
+		elif len(positions) == 0:
+		    print("Nessuna posizione aperta al momento.")
+		else:
+		    print(f"=== POSIZIONI APERTE ({len(positions)}) ===")
+		    pos_types = {0: "Buy", 1: "Sell"}
+
+		    print(f"{'Ticket':<10} | {'Simbolo':<8} | {'Tipo':<6} | {'Volume':<8} | {'P. Apertura':<12} | {'P. Attuale':<12} | {'Profitto'}")
+		    print("-" * 80)
+
+		    for pos in positions:
+		        pos_type_str = pos_types.get(pos.type, str(pos.type))
+		        print(f"{pos.ticket:<10} | {pos.symbol:<8} | {pos_type_str:<6} | {pos.volume:<8} | {pos.price_open:<12.5f} | {pos.price_current:<12.5f} | {pos.profit:.2f}")
+
+		print("\n" + "=" * 80 + "\n")
+
+		# ---------------------------------------------------------
+		# 2. ORDINI PENDENTI (Non ancora eseguiti)
+		# ---------------------------------------------------------
+		orders = mt5.orders_get()
+
+		if orders is None:
+		    print("Errore nel recupero degli ordini pendenti:", mt5.last_error())
+		elif len(orders) == 0:
+		    print("Nessun ordine pendente attivo.")
+		else:
+		    print(f"=== ORDINI PENDENTI ({len(orders)}) ===")
+		    order_types = {
+		        2: "Buy Limit",
+		        3: "Sell Limit",
+		        4: "Buy Stop",
+		        5: "Sell Stop",
+		        6: "Buy Stop Limit",
+		        7: "Sell Stop Limit"
+		    }
+
+		    print(f"{'Ticket':<10} | {'Simbolo':<8} | {'Tipo':<15} | {'Volume':<8} | {'P. Ordine':<12} | {'P. Attuale':<12}")
+		    print("-" * 80)
+
+		    for order in orders:
+		        order_type_str = order_types.get(order.type, f"Tipo {order.type}")
+		        print(f"{order.ticket:<10} | {order.symbol:<8} | {order_type_str:<15} | {order.volume_initial:<8} | {order.price_open:<12.5f} | {order.price_current:<12.5f}")
+
+		print()
+
+
+		def leggi_tutti_i_log(directory_path: Path, etichetta: str) -> dict:
+		    """Scansiona e legge tutti i file .log nella cartella usando pathlib."""
+		    print(f"=== SCANSIONE CARTELLA: {etichetta} ===")
+		    print(f"Percorso: {directory_path}\n")
+
+		    # Verifica se la cartella esiste
+		    if not directory_path.exists():
+		        print("Attenzione: La cartella non esiste.\n")
+		        return {}
+
+		    logs_contenuto = {}
+
+		    # Scansiona direttamente tutti i file che terminano con .log
+		    for file_path in directory_path.glob("*.log"):
+		        try:
+		            # pathlib legge direttamente il file specificando l'encoding
+		            testo = file_path.read_text(encoding="utf-16", errors="ignore")
+		            righe = testo.splitlines()
+		            
+		            # file_path.name restituisce solo il nome del file (es. 20260913.log)
+		            logs_contenuto[file_path.name] = righe
+		            print(f" -> Letto file '{file_path.name}': {len(righe)} righe trovate.")
+		            
+		        except Exception as e:
+		            print(f" -> Errore durante la lettura di '{file_path.name}': {e}")
+
+		    print(f"Totale file letti per {etichetta}: {len(logs_contenuto)}\n")
+		    return logs_contenuto
+
+
+		# Convertiamo la stringa del percorso restituita da MT5 in un oggetto Path
+		data_path = Path(mt5.terminal_info().data_path)
+		print(data_path)
+		# 2. Definizione dei percorsi tramite l'operatore / di pathlib
+		terminal_logs_dir = data_path / "logs"
+		mql5_logs_dir = data_path / "MQL5" / "logs"
+
+		# 3. Lettura dei log
+		log_terminale = leggi_tutti_i_log(terminal_logs_dir, "Terminal Logs")
+		log_mql5 = leggi_tutti_i_log(mql5_logs_dir, "MQL5 / EA Logs")
+
 
 		mt5.shutdown()
 		return data
