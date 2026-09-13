@@ -1,20 +1,3 @@
-[Avviare il progetto fastapi]
-	uv run uvicorn main:app --reload
-
-[TODO modifiche da fare]
-
-
-	2.	FastApi i template devono essere modificati dall index.html deve essere tolta la tab configuration e about ,
-		il logo col num 5 in alto a sinistra deve essere cambiato , dal pulsante nuovo terminale i parametri che sevono essere passati devono diventare gli stessi della func create_mt nel file test.py , quindi user account_id, server_name e il file server.dat , sulle mt create il pulsante start deve aprire un pop up che permette di scrivere il json che deve essere passato alla func start_mt , un template base deve essere precaricato.
-
-	3.	Riorganizzazione del progetto, a parte le func delle api le altre funzioni dovranno essere in una classe o in file di
-		utility e importate nel progetto fast api.
-
-	4.	Fare l' api get status che fornisce un immagine dello status di tutte le mt di modo che la licenza win è in scadenza 
-		si puo buttare giu tutta la vm e ricrearla con la stessa config di prima senza passare però dati sensibili, da testare la libreria Metatrader5 per prendere i valori di equity balance e log , altrimenti i log stanno nella apposita cartella
-
-
-
 <a id="readme-top"></a>
 
 <!-- PROJECT LOGO -->
