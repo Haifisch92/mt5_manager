@@ -1,4 +1,6 @@
 import subprocess
+import shutil
+import asyncio
 import logging
 from pathlib import Path
 import json
@@ -116,55 +118,18 @@ class MTmanager(MTcontext):
 		else:
 			source_terminalpath += "/MetaTrader 5"
 
-		if not Path(destination_terminalpath).exists():
-			cmd = f"Copy-Item -Path '{source_terminalpath}' -Destination '{destination_terminalpath}' -Recurse"
-			output = subprocess.run(
-				["powershell", "-Command", cmd],
-				capture_output = True,
-				text = True
-			)
-			if output.returncode != 0:
-				self._logger.error(output.stderr)
-				return -1
+		self.copy_contents(source_terminalpath, destination_terminalpath)
 
 		# start and stop metatrader to create missing folders for future process
 		self._logger.info(f"first time metatrader {unique_id} startup in progress...")
-		cmd = f"(Start-Process -FilePath '{destination_terminalpath}/terminal64.exe' -ArgumentList '/portable' -PassThru).id"
-		output = subprocess.run(
-			["powershell", "-Command", cmd],
-			capture_output = True,
-			text = True
-		)
-		if output.returncode != 0:
-			self._logger.error(output.stderr)
-			return -1
-	    
-		pid_mt = output.stdout.strip()
-		self._logger.info(f"process metatrader: {pid_mt}")
-		time.sleep(10)
-
-		if not pid_mt:
-			self._logger.info("error on get pid metatrader")
-			return -1
-	    
-		self._logger.info(f"close metatrader {unique_id} ...")
-		cmd = f"Stop-Process -Id {pid_mt}"
-		output = subprocess.run(
-			["powershell", "-Command", cmd],
-			capture_output = True,
-			text = True
-		)
-		if output.returncode != 0:
-			self._logger.error(output.stderr)
-			return -1
-
-		time.sleep(5)
+		self.start_mt()
+		self.stop_mt()
 
 		# copy indicators and experts on new metatrader app
 		if self.expert_path != None:
 			self._logger.info(f"copy experts on new metatrader {unique_id}")
 			destination = f"{self.terminal_dst}/{unique_id}/MQL5/Experts"
-			self.move_contents(self.expert_path, destination)
+			self.copy_contents(self.expert_path, destination)
 		else:
 			self._logger.info(f"can not copy experts on new metatrader {unique_id}, missing experts source path")
 
@@ -172,7 +137,7 @@ class MTmanager(MTcontext):
 		if self.indicator_path != None:
 			self._logger.info(f"copy indicators on new metatrader {unique_id}")
 			destination = f"{self.terminal_dst}/{unique_id}/MQL5/Indicators"
-			self.move_contents(self.indicator_path, destination)
+			self.copy_contents(self.indicator_path, destination)
 		else:
 			self._logger.info(f"can not copy indicators on new metatrader {unique_id}, missing indicators source path")
 	    
@@ -190,47 +155,58 @@ class MTmanager(MTcontext):
 
 		unique_id = f"{self._user}.{self._account_id}"
 		terminalpath = f"{self.terminal_dst}/{unique_id}"
-		mtconfig = self.mt_instances[self.user][unique_id]["config"]
-		servers_dat = mtconfig["common"]["servers_dat"]
+		mtconfig = self.mt_instances[self.user][unique_id]["config"]		
 
-		self.create_mtconfig(terminalpath, mtconfig)
-		self.create_mtprofile(terminalpath, mtconfig)
+		if mtconfig:
+			self.create_mtconfig(terminalpath, mtconfig)
+			self.create_mtprofile(terminalpath, mtconfig)
 
-		# server.dat is file for metatrader to manage connection with different broker ip
-		if servers_dat != "":
-			self.create_serversdat(servers_dat, f"{terminalpath}/Config")
+			servers_dat = mtconfig["common"]["servers_dat"]
+			# server.dat is file for metatrader to manage connection with different broker ip
+			if servers_dat != "":
+				self.create_serversdat(servers_dat, f"{terminalpath}/Config")
 
 		self._logger.info(f"start metatrader {unique_id}")
 		config_path = terminalpath.replace("/", "\\")
-		cmd = f"(Start-Process -FilePath '{terminalpath}/terminal64.exe' -ArgumentList '/portable /config:{config_path}\\config.ini' -PassThru).id"
 
-		output = subprocess.run(
-			["powershell", "-Command", cmd],
-			capture_output = True,
-			text = True
-		)
+		try:
 
-		
-		time.sleep(30)
-		# delete config.ini file from metatrader app
-		del_config = subprocess.run(
-			["powershell", "-Command", f"Remove-Item -Path '{terminalpath}/config.ini' -Force"],
-			capture_output = True,
-			text = True
-		)
-		if del_config.returncode != 0:
-			self._logger.error(del_config.stderr)
+			start_process = subprocess.Popen(
+				[f"{terminalpath}/terminal64.exe", "/portable", f"/config:{config_path}\\config.ini"],
+				stdout = subprocess.PIPE,
+				stderr = subprocess.PIPE,
+				text = True
+				)
 
-		if output.returncode != 0:
-			self._logger.error(output.stderr)
-			return -1	
-	    
-		pid_mt = output.stdout.strip()
-		self._logger.info(f"running metatrader, pid: {pid_mt}")
+			time.sleep(1)
 
-		# update account status
-		self.mt_instances[self._user][unique_id]["pid"] = pid_mt
-		self.mt_instances[self._user][unique_id]["running"] = True
+			if start_process.poll() is None:
+				pid_mt = start_process.pid
+				# update account status
+				self.mt_instances[self._user][unique_id]["pid"] = pid_mt
+				self.mt_instances[self._user][unique_id]["running"] = True
+				self._logger.info(f"running metatrader, pid: {pid_mt}")
+			else:
+				stdout, stderr = start_process.communicate()
+				self._logger.error(stderr)
+				return -1
+		except Exception as e:
+			self._logger.error(f"Errore nello start mt : {e}")
+
+		if mtconfig:
+			# delete config.ini file from metatrader app
+			cmd = f"Remove-Item -Path '{terminalpath}/config.ini' -Force"
+			delete_process = subprocess.Popen(
+				["powershell", "-Command", cmd],
+				stdout = subprocess.PIPE,
+				stderr = subprocess.PIPE,
+				text = True
+			)
+
+			stdout, stderr = delete_process.communicate()
+			if delete_process.returncode != 0:
+				self._logger.error(stderr)
+				return -1
 
 		return 0
 
@@ -249,13 +225,16 @@ class MTmanager(MTcontext):
 			self._logger.error(f"error on stop_mt not pid set on mt_instaces dictionary")
 
 		cmd = f"Stop-Process -Id {pid_mt}"
-		output = subprocess.run(
+		stop_process = subprocess.Popen(
 			["powershell", "-Command", cmd],
-			capture_output = True,
+			stdout = subprocess.PIPE,
+			stderr = subprocess.PIPE,
 			text = True
 		)
-		if output.returncode != 0:
-			self._logger.error(output.stderr)
+
+		stdout, stderr = stop_process.communicate()
+		if stop_process.returncode != 0:
+			self._logger.error(stderr)
 			return -1
 
 		# update account status
@@ -278,14 +257,16 @@ class MTmanager(MTcontext):
 		folder_path = f"{self.terminal_dst}/{unique_id}"
 		cmd = f"Remove-Item -Path '{folder_path}' -Recurse -Force -ErrorAction Stop"
 
-		subprocess.run(
+		del_process = subprocess.Popen(
 			["powershell", "-Command", cmd],
-			capture_output=True,
-			text=True,
-			check=True,
+			stdout = subprocess.PIPE,
+			stderr = subprocess.PIPE,
+			text = True
 		)
-		if output.returncode != 0:
-			self._logger.error(output.stderr)
+
+		stdout, stderr = del_process.communicate()
+		if del_process.returncode != 0:
+			self._logger.error(stderr)
 			return -1
 
 		# clear mt_instaces
@@ -293,37 +274,34 @@ class MTmanager(MTcontext):
 
 		return 0
 
-	def move_contents(self, source_path: str, target_path: str):
-		"""
-		Copy files recursively from source to destination,
-		unless they already exist.
-		"""
-		cmd = f"""
-		if (-not (Test-Path -Path '{target_path}')) 
-		{{ New-Item -ItemType Directory -Path '{target_path}' | Out-Null }}
-		Copy-Item -Path '{source_path}' -Destination '{target_path}' -Recurse -Force
-	    """
 
-		subprocess.run(
-			["powershell", "-Command", cmd],
-			capture_output=True,
-			text=True,
-			check=True,
-		)
+	def copy_contents(self, source_path: str, target_path: str):
+		"""
+		Copy files recursively from source to destination.
+		"""
+		try:
+			shutil.copytree(source_path, target_path, dirs_exist_ok=True)
+		except Exception as e:
+			self._logger.error(f"Errore durante la copia: {e}")
 
 	def update_instances(self):
 
 		for user in self.mt_instances:
 			for unique_id in self.mt_instances[user]:
 				mt_data = self.mt_instances[user][unique_id]
+				account = mt_data["config"]["common"]["login"]
+				password = mt_data["config"]["common"]["password"]
+				server = mt_data["config"]["common"]["server"]
+
+				#print(self.mt_positions(account, password, server))
 
 				# update data only if metatrader is running
 				if mt_data["running"] == True:
-					account = mt_data["config"]["common"]["login"]
-					password = mt_data["config"]["common"]["password"]
-					server = mt_data["config"]["common"]["server"]
 
-					mt_info = self.mt_info(account, password, server)
+					mt_info = self.mt_accountinfo(account, password, server)
+
+					if not mt_info:
+						continue
 					# update mt instaces values
 					self.mt_instances[user][unique_id]["balance"] = mt_info["balance"]
 					self.mt_instances[user][unique_id]["equity"] = mt_info["equity"]
@@ -352,11 +330,11 @@ if __name__ == "__main__":
 
 	manager = MTmanager(terminal_src = "C:/Terminal", expert_path = "C:/TerminalExperts", indicator_path = "C:/TerminalIndicators")
 	manager.user = "gabriel"
-	manager.account = 7779578
-	#manager.create_mt()
-	#manager.set_config(data)
-	#manager.start_mt()
-	#manager.update_instances()
+	manager.account = 37411221
+	manager.create_mt()
+	manager.set_config(data)
+	manager.start_mt()
+	manager.update_instances()
 	#print(manager.mt_instances)
 	#manager.stop_mt()
 	#manager.delete_mt()

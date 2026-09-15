@@ -188,28 +188,28 @@ class MTcontext:
 		
 		return days_remaining
 
-	def mt_info(self, login, password, server) -> dict:
-		data = {}
+	def mt_accountinfo(self, login, password, server) -> dict:
+		info = {}
 
 		if not mt5.initialize():
 			self._logger.info(f"mt info, init failed error code: {mt5.last_error()}")
-			return data
+			return info
 
 		mt5.login(login=login, password=password, server=server)
 
 		account_info = mt5.account_info()
 
 		if account_info is not None:
-			data["balance"] = account_info.balance
-			data["equity"] = account_info.equity
-			data["margin"] = account_info.margin_free
+			info["balance"] = account_info.balance
+			info["equity"] = account_info.equity
+			info["margin"] = account_info.margin_free
 	    
 		else:
 			self._logger.info(f"mt info, error on get account info error code: {mt5.last_error()}")
 		mt5.shutdown()
-		return data		
+		return info	
 
-	def mt_logs(self, login, password, server) -> dict:
+	def mt_history(self, login, password, server) -> dict:
 		data = {}
 
 		if not mt5.initialize():
@@ -217,17 +217,6 @@ class MTcontext:
 			return data
 
 		mt5.login(login=login, password=password, server=server)
-
-		account_info = mt5.account_info()
-
-		if account_info is not None:
-			data["balance"] = account_info.balance
-			data["equity"] = account_info.equity
-			data["margin"] = account_info.margin_free
-	    
-		else:
-			self._logger.info(f"mt info, error on get account info error code: {mt5.last_error()}")
-
 
 		date_from = datetime(2010, 1, 1)
 		date_to = datetime.now()
@@ -252,43 +241,40 @@ class MTcontext:
 
 		data["history"] = positions
 
+		mt5.shutdown()
+		return data
 
+	def mt_positions(self, login, password, server) -> dict:
+		data = {}
+		data["positions"] = {}
+		data["orders"] = {}
 
+		if not mt5.initialize():
+			self._logger.info(f"mt info, init failed error code: {mt5.last_error()}")
+			return data
 
+		mt5.login(login=login, password=password, server=server)
 
-		# ---------------------------------------------------------
-		# 1. POSIZIONI APERTE (Trade a mercato)
-		# ---------------------------------------------------------
 		positions = mt5.positions_get()
 
 		if positions is None:
-		    print("Errore nel recupero delle posizioni:", mt5.last_error())
+		    self._logger.info(f"errore nel recupero delle posizioni:", mt5.last_error())
 		elif len(positions) == 0:
-		    print("Nessuna posizione aperta al momento.")
+		    self._logger.info(f"nessuna posizione aperta al momento.")
 		else:
-		    print(f"=== POSIZIONI APERTE ({len(positions)}) ===")
 		    pos_types = {0: "Buy", 1: "Sell"}
-
-		    print(f"{'Ticket':<10} | {'Simbolo':<8} | {'Tipo':<6} | {'Volume':<8} | {'P. Apertura':<12} | {'P. Attuale':<12} | {'Profitto'}")
-		    print("-" * 80)
-
 		    for pos in positions:
 		        pos_type_str = pos_types.get(pos.type, str(pos.type))
-		        print(f"{pos.ticket:<10} | {pos.symbol:<8} | {pos_type_str:<6} | {pos.volume:<8} | {pos.price_open:<12.5f} | {pos.price_current:<12.5f} | {pos.profit:.2f}")
+		        data["positions"][pos.ticket] = pos._asdict()
 
-		print("\n" + "=" * 80 + "\n")
 
-		# ---------------------------------------------------------
-		# 2. ORDINI PENDENTI (Non ancora eseguiti)
-		# ---------------------------------------------------------
 		orders = mt5.orders_get()
 
 		if orders is None:
-		    print("Errore nel recupero degli ordini pendenti:", mt5.last_error())
+		    self._logger.info("errore nel recupero degli ordini pendenti:", mt5.last_error())
 		elif len(orders) == 0:
-		    print("Nessun ordine pendente attivo.")
+		    self._logger.info("nessun ordine pendente attivo.")
 		else:
-		    print(f"=== ORDINI PENDENTI ({len(orders)}) ===")
 		    order_types = {
 		        2: "Buy Limit",
 		        3: "Sell Limit",
@@ -298,14 +284,20 @@ class MTcontext:
 		        7: "Sell Stop Limit"
 		    }
 
-		    print(f"{'Ticket':<10} | {'Simbolo':<8} | {'Tipo':<15} | {'Volume':<8} | {'P. Ordine':<12} | {'P. Attuale':<12}")
-		    print("-" * 80)
-
 		    for order in orders:
 		        order_type_str = order_types.get(order.type, f"Tipo {order.type}")
-		        print(f"{order.ticket:<10} | {order.symbol:<8} | {order_type_str:<15} | {order.volume_initial:<8} | {order.price_open:<12.5f} | {order.price_current:<12.5f}")
+		        data["orders"][order.ticket] = order._asdict()
 
-		print()
+		mt5.shutdown()
+		return data
+
+	def mt_logs(self, login, password, server, path) -> dict:
+
+		if not mt5.initialize():
+			self._logger.info(f"mt info, init failed error code: {mt5.last_error()}")
+			return {}
+
+		mt5.login(login=login, password=password, server=server)
 
 
 		def leggi_tutti_i_log(directory_path: Path, etichetta: str) -> dict:
@@ -351,4 +343,4 @@ class MTcontext:
 
 
 		mt5.shutdown()
-		return data
+		return log_mql5

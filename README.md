@@ -101,8 +101,6 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 - [ ] status vm o backup , deve cancellare le password dal dizionario e aggiungere i vm day left (FastApi - main.py)
 - [ ] pagina per gestire il riavvio tramite backup chiedendo nuovamente le password delle istanze (FastApi -main.py)
 - [ ] da edit config non si devono vedere le password (FastApi - main.py)
-- [ ] pagina web di log del manager ??? (FastApi - main.py)
-- [ ] create e start vm in backgroud così non blocca il sito ??? (FastApi - main.py)
 
 
 - [ ] testare la create_profile e la nuova modifica su inputs degli indicatori (manager.py)
