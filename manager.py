@@ -81,7 +81,7 @@ class MTmanager(MTcontext):
 
 
 
-	def create_mt(self, broker_name: str | None = None) -> int:
+	async def create_mt(self, broker_name: str | None = None) -> int:
 		"""
 		Create a metatrader instace for a specific account by copying it 
 		from the standard metatrader folde. Launches it in portable mode
@@ -118,18 +118,18 @@ class MTmanager(MTcontext):
 		else:
 			source_terminalpath += "/MetaTrader 5"
 
-		self.copy_contents(source_terminalpath, destination_terminalpath)
+		await self.copy_contents(source_terminalpath, destination_terminalpath)
 
 		# start and stop metatrader to create missing folders for future process
 		self._logger.info(f"first time metatrader {unique_id} startup in progress...")
-		self.start_mt()
+		await self.start_mt()
 		self.stop_mt()
 
 		# copy indicators and experts on new metatrader app
 		if self.expert_path != None:
 			self._logger.info(f"copy experts on new metatrader {unique_id}")
 			destination = f"{self.terminal_dst}/{unique_id}/MQL5/Experts"
-			self.copy_contents(self.expert_path, destination)
+			await self.copy_contents(self.expert_path, destination)
 		else:
 			self._logger.info(f"can not copy experts on new metatrader {unique_id}, missing experts source path")
 
@@ -137,14 +137,14 @@ class MTmanager(MTcontext):
 		if self.indicator_path != None:
 			self._logger.info(f"copy indicators on new metatrader {unique_id}")
 			destination = f"{self.terminal_dst}/{unique_id}/MQL5/Indicators"
-			self.copy_contents(self.indicator_path, destination)
+			await self.copy_contents(self.indicator_path, destination)
 		else:
 			self._logger.info(f"can not copy indicators on new metatrader {unique_id}, missing indicators source path")
 	    
 		self._logger.info(f"create metatrader {unique_id} complete succesfully")
 		return 0
 
-	def start_mt(self) -> int:
+	async def start_mt(self) -> int:
 		"""
 		Create the .ini file with metatrader startup parameters
 		and .chr files with charts parameters, then launch metatrader 
@@ -167,46 +167,45 @@ class MTmanager(MTcontext):
 				self.create_serversdat(servers_dat, f"{terminalpath}/Config")
 
 		self._logger.info(f"start metatrader {unique_id}")
-		config_path = terminalpath.replace("/", "\\")
+
+		mt_path = Path(terminalpath) / "terminal64.exe"
+		config_path = Path(terminalpath) / "config.ini"
 
 		try:
 
-			start_process = subprocess.Popen(
-				[f"{terminalpath}/terminal64.exe", "/portable", f"/config:{config_path}\\config.ini"],
-				stdout = subprocess.PIPE,
-				stderr = subprocess.PIPE,
-				text = True
+			start_process = await asyncio.create_subprocess_exec(
+				str(mt_path),
+				"/portable", 
+				f"/config:{config_path}",
+				stdout = asyncio.subprocess.DEVNULL,
+				stderr = asyncio.subprocess.DEVNULL
 				)
 
-			time.sleep(1)
+			await asyncio.sleep(0.5)
 
-			if start_process.poll() is None:
+			if start_process.returncode is None:
 				pid_mt = start_process.pid
-				# update account status
+				# update mt_instace data
 				self.mt_instances[self._user][unique_id]["pid"] = pid_mt
 				self.mt_instances[self._user][unique_id]["running"] = True
 				self._logger.info(f"running metatrader, pid: {pid_mt}")
 			else:
-				stdout, stderr = start_process.communicate()
-				self._logger.error(stderr)
+				#i PIPE di lettura davano problemi col sistema che prova a chiuderli
+				#stdout, stderr = await start_process.communicate()
+				self._logger.error("errore avvio metatrader")
 				return -1
 		except Exception as e:
-			self._logger.error(f"Errore nello start mt : {e}")
+			self._logger.error(f"errore nello start mt : {e}")
 
 		if mtconfig:
 			# delete config.ini file from metatrader app
-			cmd = f"Remove-Item -Path '{terminalpath}/config.ini' -Force"
-			delete_process = subprocess.Popen(
-				["powershell", "-Command", cmd],
-				stdout = subprocess.PIPE,
-				stderr = subprocess.PIPE,
-				text = True
-			)
-
-			stdout, stderr = delete_process.communicate()
-			if delete_process.returncode != 0:
-				self._logger.error(stderr)
-				return -1
+			try:
+				target = Path(f"{terminalpath}/config.ini")
+				if target.is_file():
+					await asyncio.to_thread(target.unlink)
+					self._logger.info("config.ini eliminato correttamente")
+			except Exception as e:
+				self._logger.error(f"errore nell eliminare il config.ini : {e}")
 
 		return 0
 
@@ -243,7 +242,7 @@ class MTmanager(MTcontext):
 
 		return 0
 
-	def delete_mt(self) -> int:
+	async def delete_mt(self) -> int:
 		"""
 		Delete metatrader app for this account and
 		clear dictionary mt_instances from this instace.
@@ -255,19 +254,8 @@ class MTmanager(MTcontext):
 
 		self._logger.info(f"delete metatrader {unique_id} instace...")
 		folder_path = f"{self.terminal_dst}/{unique_id}"
-		cmd = f"Remove-Item -Path '{folder_path}' -Recurse -Force -ErrorAction Stop"
 
-		del_process = subprocess.Popen(
-			["powershell", "-Command", cmd],
-			stdout = subprocess.PIPE,
-			stderr = subprocess.PIPE,
-			text = True
-		)
-
-		stdout, stderr = del_process.communicate()
-		if del_process.returncode != 0:
-			self._logger.error(stderr)
-			return -1
+		await self.del_contents(folder_path)
 
 		# clear mt_instaces
 		del self.mt_instances[self._user]
@@ -275,14 +263,26 @@ class MTmanager(MTcontext):
 		return 0
 
 
-	def copy_contents(self, source_path: str, target_path: str):
+	async def del_contents(self, path : str):
+		"""
+		Delete files from path.
+		"""
+		try:
+			await asyncio.to_thread(shutil.rmtree, path)
+
+			self._logger.info(f"contenuto {path} rimosso con successo")
+		except Exception as e:
+			self._logger.error(f"errore durante la rimozione {path} errore: {e}")	
+
+	async def copy_contents(self, source_path: str, target_path: str):
 		"""
 		Copy files recursively from source to destination.
 		"""
 		try:
-			shutil.copytree(source_path, target_path, dirs_exist_ok=True)
+			await asyncio.to_thread(shutil.copytree, source_path, target_path, dirs_exist_ok=True)
+			self._logger.info(f"contenuto copiato da {source_path} a {target_path}")
 		except Exception as e:
-			self._logger.error(f"Errore durante la copia: {e}")
+			self._logger.error(f"errore durante la copia: {e}")
 
 	def update_instances(self):
 
@@ -327,14 +327,17 @@ if __name__ == "__main__":
 	"""
 
 	#account_id = int(data["common"]["login"])
+	async def main():
+		manager = MTmanager(terminal_src = "C:/Terminal", expert_path = "C:/TerminalExperts", indicator_path = "C:/TerminalIndicators")
+		manager.user = "gabriel"
+		manager.account = 37411221
+		await manager.create_mt()
+		manager.set_config(data)
+		await manager.start_mt()
+		await asyncio.sleep(120)
+		#manager.update_instances()
+		#print(manager.mt_instances)
+		#manager.stop_mt()
+		#manager.delete_mt()
 
-	manager = MTmanager(terminal_src = "C:/Terminal", expert_path = "C:/TerminalExperts", indicator_path = "C:/TerminalIndicators")
-	manager.user = "gabriel"
-	manager.account = 37411221
-	manager.create_mt()
-	manager.set_config(data)
-	manager.start_mt()
-	manager.update_instances()
-	#print(manager.mt_instances)
-	#manager.stop_mt()
-	#manager.delete_mt()
+	asyncio.run(main())
