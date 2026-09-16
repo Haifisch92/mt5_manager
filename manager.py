@@ -171,19 +171,20 @@ class MTmanager(MTcontext):
 		mt_path = Path(terminalpath) / "terminal64.exe"
 		config_path = Path(terminalpath) / "config.ini"
 
+		def _launch(mt_path, config_path):
+			return subprocess.Popen(
+				[str(mt_path), "/portable", f"/config:{config_path}"],
+				stdout = subprocess.DEVNULL,
+				stderr = subprocess.DEVNULL,
+				)
+
 		try:
 
-			start_process = await asyncio.create_subprocess_exec(
-				str(mt_path),
-				"/portable", 
-				f"/config:{config_path}",
-				stdout = asyncio.subprocess.DEVNULL,
-				stderr = asyncio.subprocess.DEVNULL
-				)
+			start_process = await asyncio.to_thread(_launch, mt_path, config_path)
 
 			await asyncio.sleep(0.5)
 
-			if start_process.returncode is None:
+			if start_process.poll() is None:
 				pid_mt = start_process.pid
 				# update mt_instace data
 				self.mt_instances[self._user][unique_id]["pid"] = pid_mt
@@ -195,7 +196,7 @@ class MTmanager(MTcontext):
 				self._logger.error("errore avvio metatrader")
 				return -1
 		except Exception as e:
-			self._logger.error(f"errore nello start mt : {e}")
+			self._logger.error(f"errore nello start mt : {type(e).__name__}")
 
 		if mtconfig:
 			# delete config.ini file from metatrader app
