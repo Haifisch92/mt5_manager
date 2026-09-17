@@ -191,12 +191,11 @@ class MTmanager(MTcontext):
 				self.mt_instances[self._user][unique_id]["running"] = True
 				self._logger.info(f"running metatrader, pid: {pid_mt}")
 			else:
-				#i PIPE di lettura davano problemi col sistema che prova a chiuderli
-				#stdout, stderr = await start_process.communicate()
+				# se il processo da un ret code allora la mt si è chiusa
 				self._logger.error("errore avvio metatrader")
 				return -1
 		except Exception as e:
-			self._logger.error(f"errore nello start mt : {type(e).__name__}")
+			self._logger.error(f"errore nello start mt : {e}")
 
 		if mtconfig:
 			# delete config.ini file from metatrader app
