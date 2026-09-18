@@ -97,7 +97,7 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 ## TODO
 
 - [ ] schedulare un worker che faccia l update dei dati delle MT (FastApi - main.py)
-- [ ] get dei log storico posizioni, posizioni aperte e storico candele, e json expert data (FastApi - main.py)
+- [ ] get dei log storico posizioni, posizioni aperte (e json expert data) (FastApi - main.py)
 - [ ] status vm o backup ,aggiungere i vm day left (FastApi - main.py)
 - [ ] pagina per gestire il riavvio tramite backup chiedendo una password crittografica (FastApi -main.py)
 - [ ] da edit config non si devono vedere le password (FastApi - main.py)
