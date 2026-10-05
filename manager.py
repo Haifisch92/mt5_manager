@@ -24,6 +24,8 @@ class MTmanager(MTcontext):
 		self._user = None
 		self._account_id = None
 
+		super().__init__()
+
 	@property
 	def user(self) -> str:
 		return self._user
@@ -31,14 +33,12 @@ class MTmanager(MTcontext):
 	@user.setter
 	def user(self, user : str):
 
-		if self._user != None:
-			self._logger.info(f"error on create user instace already have name {self._user}")
-
-		if user in self.mt_instances:
-			self._logger.info(f"error on create user {self._user}, name is already taken")
-
 		self._user = user
-		self.mt_instances[self._user] = {}
+
+		if not user in self.mt_instances:
+			self._logger.info(f"create user {self._user}")
+			self.mt_instances[self._user] = {}
+		
 		self._logger = logging.getLogger(f"MTmanager.{self._user}")
 
 		if not self._logger.handlers :
@@ -103,6 +103,7 @@ class MTmanager(MTcontext):
 		        "history" : {},
 		        "positions" : {}, 
 		        "running": False,
+		        "process": None,
 		        "pid": None,
 		        "balance": "-",
 		        "equity": "-",
@@ -123,7 +124,7 @@ class MTmanager(MTcontext):
 		# start and stop metatrader to create missing folders for future process
 		self._logger.info(f"first time metatrader {unique_id} startup in progress...")
 		await self.start_mt()
-		self.stop_mt()
+		await self.stop_mt()
 
 		# copy indicators and experts on new metatrader app
 		if self.expert_path != None:
@@ -171,34 +172,38 @@ class MTmanager(MTcontext):
 		mt_path = Path(terminalpath) / "terminal64.exe"
 		config_path = Path(terminalpath) / "config.ini"
 
-		def _launch(mt_path, config_path):
-			return subprocess.Popen(
-				[str(mt_path), "/portable", f"/config:{config_path}"],
-				stdout = subprocess.DEVNULL,
-				stderr = subprocess.DEVNULL,
-				)
-
 		try:
-
-			start_process = await asyncio.to_thread(_launch, mt_path, config_path)
+			# lo std err e std out li buttiamo su devnull sulle pipe
+			# un processo continuo come metatrader manderebbe in deadlock 
+			# da valutare se scrivere direttamente su file .log
+			start_process = await asyncio.create_subprocess_exec( 
+				str(mt_path), 
+				"/portable", 
+				f"/config:{config_path}", 
+				stdout = asyncio.subprocess.DEVNULL, 
+				stderr = asyncio.subprocess.DEVNULL 
+			)
 
 			await asyncio.sleep(0.5)
 
-			if start_process.poll() is None:
+			if start_process.returncode is None:
 				pid_mt = start_process.pid
 				# update mt_instace data
+				self.mt_instances[self._user][unique_id]["process"] = start_process
 				self.mt_instances[self._user][unique_id]["pid"] = pid_mt
 				self.mt_instances[self._user][unique_id]["running"] = True
 				self._logger.info(f"running metatrader, pid: {pid_mt}")
 			else:
-				# se il processo da un ret code allora la mt si è chiusa
-				self._logger.error("errore avvio metatrader")
+				# se il processo da un return code allora la mt si è chiusa
+				self._logger.error("errore avvio metatrader...")
 				return -1
 		except Exception as e:
 			self._logger.error(f"errore nello start mt : {e}")
+			return -1
 
 		if mtconfig:
 			# delete config.ini file from metatrader app
+			await asyncio.sleep(0.5)
 			try:
 				target = Path(f"{terminalpath}/config.ini")
 				if target.is_file():
@@ -209,7 +214,7 @@ class MTmanager(MTcontext):
 
 		return 0
 
-	def stop_mt(self) -> int:
+	async def stop_mt(self) -> int:
 		"""
 		Close metatrader instace for a specific account
 		and update data in dictionary mt_instances
@@ -219,9 +224,26 @@ class MTmanager(MTcontext):
 
 		unique_id = f"{self._user}.{self._account_id}"
 		pid_mt = self.mt_instances[self._user][unique_id]["pid"]
-	    
-		if pid_mt == None:
-			self._logger.error(f"error on stop_mt not pid set on mt_instaces dictionary")
+		process = self.mt_instances[self._user][unique_id]["process"]
+
+		if not process:
+			self._logger.error(f"error on stop_mt no process found on mt_instances dict")
+			return -1
+
+		if process and process.returncode is None:
+			# chiusura normale processo
+			process.terminate()
+			try:
+				await asyncio.wait_for(process.wait(), timeout = 4.0)	
+			except asyncio.TimeoutError:
+				#chiusura forzata
+				process.kill()
+				await process.wait()	
+
+
+		"""
+		if not pid_mt:
+			self._logger.error(f"error on stop_mt not pid set on mt_instaces dict")
 
 		cmd = f"Stop-Process -Id {pid_mt}"
 		stop_process = subprocess.Popen(
@@ -235,8 +257,10 @@ class MTmanager(MTcontext):
 		if stop_process.returncode != 0:
 			self._logger.error(stderr)
 			return -1
+		"""
 
 		# update account status
+		self.mt_instances[self._user][unique_id]["process"] = None
 		self.mt_instances[self._user][unique_id]["pid"] = None
 		self.mt_instances[self._user][unique_id]["running"] = False
 
@@ -333,11 +357,14 @@ if __name__ == "__main__":
 		manager.account = 37411221
 		await manager.create_mt()
 		manager.set_config(data)
+
 		await manager.start_mt()
-		await asyncio.sleep(120)
+		await asyncio.sleep(15)
+
 		#manager.update_instances()
 		#print(manager.mt_instances)
-		#manager.stop_mt()
+		await manager.stop_mt()
+		await asyncio.sleep(15)
 		#manager.delete_mt()
 
 	asyncio.run(main())

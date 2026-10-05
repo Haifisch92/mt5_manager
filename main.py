@@ -1,5 +1,9 @@
+import sys
 import json
 import asyncio
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -14,14 +18,14 @@ from manager import MTmanager
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # codice startup
-    #with open("config.json", "r") as file:
-    #    data = json.load(file)
+    with open("config.json", "r") as file:
+        data = json.load(file)
 
 
-    #manager.user = "gabriel"
-    #manager.account = 37411221
-    #await manager.create_mt()
-    #manager.set_config(data)
+    manager.user = "gabriel"
+    manager.account = 37411221
+    await manager.create_mt()
+    manager.set_config(data)
     print("start fastapi")
     yield
     #codice a termine 
@@ -110,7 +114,7 @@ async def start_terminal(terminal_id: int):
     try:
         # manager.user = data.user.strip()
         manager.account = terminal_id
-        manager.start_mt()
+        await manager.start_mt()
         return {
             "status": "success"
         }

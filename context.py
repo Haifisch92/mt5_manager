@@ -5,9 +5,10 @@ import MetaTrader5 as mt5
 import subprocess
 import base64
 from datetime import datetime
+import logging
 
 class MTcontext:
-	def __init__(self, logger):
+	def __init__(self):
 		self._logger = logging.getLogger(f"MTmanager.Default")
 
 	def create_serversdat(self, serversdat_base64 : str, path_dst : str) -> int:
