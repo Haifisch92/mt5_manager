@@ -40,6 +40,10 @@
                 title="Esporta configurazione sanitizzata per backup VM">
                 <i class="fa-solid fa-download"></i> Backup VM
             </button>
+            <a href="/restore" class="btn btn-secondary" style="text-decoration: none;"
+                title="Ripristina flotta da backup con inserimento password">
+                <i class="fa-solid fa-upload"></i> Ripristina VM
+            </a>
             <button class="btn btn-primary" onclick="openCreateModal()">
                 <i class="fa-solid fa-plus"></i> Nuovo Terminale
             </button>
@@ -89,14 +93,23 @@
             <form id="createForm" onsubmit="handleCreateMT(event)">
                 <div class="form-grid">
                     <div class="form-group">
+                        <label for="param_name"><i class="fa-solid fa-tag"></i> Nome Visualizzato (opzionale):</label>
+                        <input type="text" id="param_name" placeholder="es. Scalper Bot o FTMO 100k">
+                    </div>
+
+                    <div class="form-group">
                         <label for="param_user"><i class="fa-solid fa-user"></i> Utente / Proprietario:</label>
                         <input type="text" id="param_user" placeholder="es. gabriel" required>
                     </div>
 
                     <div class="form-group">
-                        <label for="param_account_id"><i class="fa-solid fa-hashtag"></i> ID Conto (Login
-                            numerico):</label>
+                        <label for="param_account_id"><i class="fa-solid fa-hashtag"></i> ID Conto (Login numerico):</label>
                         <input type="number" id="param_account_id" placeholder="es. 50987654" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="param_password"><i class="fa-solid fa-key"></i> Password Conto:</label>
+                        <input type="password" id="param_password" placeholder="Password MT5 dell'account" autocomplete="new-password">
                     </div>
 
                     <div class="form-group">
@@ -173,6 +186,88 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Modal 3: Dettagli Telemetria & Log MT5 -->
+    <div class="modal" id="telemetryModal" aria-hidden="true">
+        <div class="modal-content modal-xl">
+            <div class="modal-header">
+                <div class="modal-title-group">
+                    <i class="fa-solid fa-chart-line modal-icon"></i>
+                    <div>
+                        <h2>Telemetria Terminale</h2>
+                        <span class="modal-subtitle" id="telemetrySubtitle">Terminale: -</span>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" class="btn btn-sm btn-ghost" onclick="refreshCurrentTelemetry()" title="Ricarica telemetria">
+                        <i class="fa-solid fa-arrows-rotate" id="telemetryRefreshIcon"></i> Aggiorna
+                    </button>
+                    <button type="button" class="close-btn" onclick="closeTelemetryModal()" aria-label="Chiudi">&times;</button>
+                </div>
+            </div>
+
+            <div class="telemetry-tabs">
+                <button type="button" class="tab-btn active" onclick="switchTelemetryTab('positions')" id="tabBtn-positions">
+                    <i class="fa-solid fa-bolt"></i> Posizioni Aperte <span class="tab-badge" id="openPositionsCount">0</span>
+                </button>
+                <button type="button" class="tab-btn" onclick="switchTelemetryTab('history')" id="tabBtn-history">
+                    <i class="fa-solid fa-clock-rotate-left"></i> Storico Transazioni
+                </button>
+                <button type="button" class="tab-btn" onclick="switchTelemetryTab('candles')" id="tabBtn-candles">
+                    <i class="fa-solid fa-chart-candlestick"></i> Candele & Grafici
+                </button>
+                <button type="button" class="tab-btn" onclick="switchTelemetryTab('logs')" id="tabBtn-logs">
+                    <i class="fa-solid fa-terminal"></i> Log Sistema
+                </button>
+            </div>
+
+            <div class="telemetry-body">
+                <!-- Tab 1: Posizioni Aperte e Ordini -->
+                <div class="tab-pane active" id="pane-positions">
+                    <h4 class="section-title"><i class="fa-solid fa-arrow-trend-up"></i> Posizioni di Mercato</h4>
+                    <div class="table-responsive" id="positionsTableContainer">
+                        <div class="empty-tab-state">Nessuna posizione aperta al momento</div>
+                    </div>
+
+                    <h4 class="section-title" style="margin-top: 24px;"><i class="fa-solid fa-list-check"></i> Ordini Pendenti</h4>
+                    <div class="table-responsive" id="ordersTableContainer">
+                        <div class="empty-tab-state">Nessun ordine pendente</div>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Storico -->
+                <div class="tab-pane" id="pane-history">
+                    <h4 class="section-title"><i class="fa-solid fa-receipt"></i> Storico Posizioni Chiuse</h4>
+                    <div class="table-responsive" id="historyTableContainer">
+                        <div class="empty-tab-state">Nessuna transazione registrata nello storico</div>
+                    </div>
+                </div>
+
+                <!-- Tab 3: Candele e Grafici -->
+                <div class="tab-pane" id="pane-candles">
+                    <h4 class="section-title"><i class="fa-solid fa-layer-group"></i> Grafici Attivi da Profilo</h4>
+                    <div id="candlesChartsContainer"></div>
+                </div>
+
+                <!-- Tab 4: Log -->
+                <div class="tab-pane" id="pane-logs">
+                    <div class="log-controls">
+                        <div class="log-source-select">
+                            <label><input type="radio" name="logSource" value="terminal" checked onchange="renderActiveLogs()"> Terminal Logs</label>
+                            <label><input type="radio" name="logSource" value="mql5" onchange="renderActiveLogs()"> MQL5 / EA Logs</label>
+                        </div>
+                    </div>
+                    <div class="log-viewer" id="logViewerContainer">
+                        <div class="log-line text-muted">Caricamento log...</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeTelemetryModal()">Chiudi</button>
+            </div>
         </div>
     </div>
 

@@ -96,21 +96,17 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 <!-- Todo -->
 ## TODO
 
-- [ ] schedulare un worker che faccia l update dei dati delle MT (FastApi - main.py)
-- [ ] get dei log storico posizioni, posizioni aperte (e json expert data) (FastApi - main.py)
-- [ ] status vm o backup ,aggiungere i vm day left (FastApi - main.py)
-- [ ] pagina per gestire il riavvio tramite backup chiedendo una password crittografica (FastApi -main.py)
-- [ ] da edit config non si devono vedere le password (FastApi - main.py)
-- [ ] nome arbitrario della mt a fianco dell user (FastAPi.py)
-- [ ] vm multi user (FastApi)
-
+- [x] schedulare un worker che faccia l update dei dati delle MT (FastApi - main.py)
+- [x] get dei log storico posizioni, posizioni aperte e storico candele (FastApi - main.py)
+- [x] status vm o backup , deve cancellare le password dal dizionario e aggiungere i vm day left (FastApi - main.py)
+- [x] pagina per gestire il riavvio tramite backup chiedendo nuovamente le password delle istanze (FastApi -main.py)
+- [x] da edit config non si devono vedere le password (FastApi - main.py)
 
 - [ ] testare la create_profile e la nuova modifica su inputs degli indicatori (manager.py)
-- [ ] ultimare la funzione per prendere lo storico dati e i log e gli expert data (context.py)
+- [ ] ultimare la funzione per prendere lo storico dati e i log context.py)
+- [ ] fare una funzione per salvare in mt_instances lo storico candele relative ai grafici della mt (context.py)
 - [ ] sistemare il logging (context.py)
-- [ ] criptare le password della mt (manager.py)
-- [ ] salvare il processo nelle mt_instance (manager.py)
-- [ ] controllare che la creazione automatica delle cartelle mql5 non sovrascriva (manager.py)
+- [ ] criptare le password della mt ??? (manager.py)
 
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

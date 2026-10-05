@@ -179,63 +179,87 @@ function renderTerminals(terminals) {
         const hasDat = mt.servers_dat_present;
 
         const cardHtml = `
-            <div class="terminal-card ${isRunning ? 'card-running' : ''}" id="card-${mt.id}">
-                <div class="card-header">
-                    <div class="card-title-group">
-                        <span class="instance-badge">${mt.id}</span>
-                        <span class="card-title" title="${mt.name}">${mt.name}</span>
-                        ${hasDat ? '<span class="chip-dat" title="File servers.dat personalizzato caricato"><i class="fa-solid fa-file-shield"></i> servers.dat</span>' : ''}
+            <div class="terminal-card ${isRunning ? 'card-running' : 'card-stopped'}" id="card-${mt.id}">
+                <!-- Top Section: Identity & Status -->
+                <div class="card-top-bar">
+                    <div class="card-identity">
+                        <div class="card-name-wrapper" id="name-container-${mt.id}">
+                            <h3 class="card-title" id="name-display-${mt.id}" title="Clicca per rinominare" onclick="startRename('${mt.id}')">${escapeHtml(mt.name)}</h3>
+                            <button class="rename-inline-btn" title="Modifica nome" onclick="startRename('${mt.id}')">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                        </div>
+                        <div class="rename-box" id="rename-box-${mt.id}" style="display: none;">
+                            <input type="text" class="rename-input" id="rename-input-${mt.id}" value="${escapeHtml(mt.name)}" maxlength="50" onkeydown="handleRenameKey(event, '${mt.id}')">
+                            <button class="rename-btn-confirm" onclick="saveRename('${mt.id}')" title="Salva"><i class="fa-solid fa-check"></i></button>
+                            <button class="rename-btn-cancel" onclick="cancelRename('${mt.id}')" title="Annulla"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="card-id-strip">
+                            <span class="id-pill" title="UID Terminale"><i class="fa-solid fa-fingerprint"></i> ${mt.id}</span>
+                            <span class="broker-pill" title="Server / Broker"><i class="fa-solid fa-server"></i> ${escapeHtml(mt.server || 'Standard')}</span>
+                            ${hasDat ? '<span class="chip-dat" title="File servers.dat personalizzato caricato"><i class="fa-solid fa-file-shield"></i> servers.dat</span>' : ''}
+                        </div>
                     </div>
 
-                    <div class="card-controls">
-                        <span class="status-badge ${isRunning ? 'running' : 'stopped'}">
-                            <i class="fa-solid ${isRunning ? 'fa-circle-play' : 'fa-circle-stop'}"></i> ${mt.status}
-                        </span>
+                    <div class="card-top-actions">
+                        <div class="status-indicator ${isRunning ? 'status-running' : 'status-stopped'}">
+                            <span class="status-pulse-dot"></span>
+                            <span class="status-label">${mt.status}</span>
+                        </div>
+                        <div class="primary-control-wrapper">
+                            ${isRunning ? `
+                                <button class="btn-ctrl btn-stop" title="Ferma MT5" onclick="stopMT('${mt.id}')">
+                                    <i class="fa-solid fa-stop"></i> Stop
+                                </button>
+                            ` : `
+                                <button class="btn-ctrl btn-start" title="Avvia MT5" onclick="startMT('${mt.id}')">
+                                    <i class="fa-solid fa-play"></i> Start
+                                </button>
+                            `}
+                        </div>
+                    </div>
+                </div>
 
-                        <button class="action-btn start-btn" title="Avvia MT5" onclick="startMT('${mt.id}')" ${isRunning ? 'disabled' : ''}>
-                            <i class="fa-solid fa-play"></i> Start
+                <!-- Middle Section: Financial Metrics -->
+                <div class="card-metrics-section">
+                    <div class="metrics-grid">
+                        <div class="metric-card metric-equity">
+                            <span class="metric-label"><i class="fa-solid fa-scale-balanced"></i> Equity</span>
+                            <span class="metric-value font-mono">${mt.equity !== '-' ? '$' + Number(mt.equity).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '-'}</span>
+                        </div>
+                        <div class="metric-card metric-balance">
+                            <span class="metric-label"><i class="fa-solid fa-wallet"></i> Balance</span>
+                            <span class="metric-value font-mono">${mt.balance !== '-' ? '$' + Number(mt.balance).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '-'}</span>
+                        </div>
+                        <div class="metric-card metric-profit">
+                            <span class="metric-label"><i class="fa-solid fa-arrow-trend-up"></i> Profit / P&L</span>
+                            <span class="metric-value font-mono ${Number(mt.profit) > 0 ? 'profit-pos' : Number(mt.profit) < 0 ? 'profit-neg' : 'profit-zero'}">
+                                ${mt.profit !== '-' ? (Number(mt.profit) >= 0 ? '+$' : '-$') + Math.abs(Number(mt.profit)).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '-'}
+                            </span>
+                        </div>
+                        <div class="metric-card metric-margin">
+                            <span class="metric-label"><i class="fa-solid fa-shield-halved"></i> Free Margin</span>
+                            <span class="metric-value font-mono">${mt.margin !== '-' ? '$' + Number(mt.margin).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '-'}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Section: Technical Specs & Quick Tools -->
+                <div class="card-footer-bar">
+                    <div class="card-footer-specs">
+                        <span class="spec-tag"><i class="fa-solid fa-hashtag"></i> Conto: <strong>${mt.account_id || mt.login}</strong></span>
+                        ${mt.pid ? `<span class="spec-tag"><i class="fa-solid fa-microchip"></i> PID: <strong>${mt.pid}</strong></span>` : ''}
+                    </div>
+                    <div class="card-footer-tools">
+                        <button class="tool-btn tool-telemetry" title="Dettagli e Telemetria (Posizioni, Storico, Candele, Log)" onclick="openTelemetryModal('${mt.id}', '${escapeHtml(mt.name)}')">
+                            <i class="fa-solid fa-chart-pie"></i> <span>Telemetria</span>
                         </button>
-
-                        <button class="action-btn stop-btn" title="Ferma MT5" onclick="stopMT('${mt.id}')" ${!isRunning ? 'disabled' : ''}>
-                            <i class="fa-solid fa-stop"></i> Stop
-                        </button>
-
-                        <button class="icon-btn edit-btn" title="Modifica Configurazione JSON" onclick="openEditConfigModal('${mt.id}', '${mt.name}')">
+                        <button class="tool-btn tool-icon-btn" title="Modifica Configurazione JSON" onclick="openEditConfigModal('${mt.id}', '${escapeHtml(mt.name)}')">
                             <i class="fa-solid fa-sliders"></i>
                         </button>
-
-                        <button class="icon-btn delete-btn" title="Elimina Terminale" onclick="deleteMT('${mt.id}')">
-                            <i class="fa-solid fa-trash"></i>
+                        <button class="tool-btn tool-icon-btn tool-delete" title="Elimina Terminale" onclick="deleteMT('${mt.id}')">
+                            <i class="fa-solid fa-trash-can"></i>
                         </button>
-                    </div>
-                </div>
-
-                <div class="card-subinfo">
-                    <span class="subinfo-item"><i class="fa-solid fa-server"></i> Broker: <strong>${mt.server || 'Standard'}</strong></span>
-                    <span class="subinfo-item"><i class="fa-solid fa-hashtag"></i> Login: <strong>${mt.login}</strong></span>
-                    ${mt.pid ? `<span class="subinfo-item"><i class="fa-solid fa-microchip"></i> PID: <strong>${mt.pid}</strong></span>` : ''}
-                </div>
-
-                <div class="metrics-grid">
-                    <div class="metric-item">
-                        <span class="metric-label">Balance</span>
-                        <span class="metric-value">${mt.balance !== '-' ? '$' + Number(mt.balance).toFixed(2) : '-'}</span>
-                    </div>
-                    <div class="metric-item">
-                        <span class="metric-label">Profit</span>
-                        <span class="metric-value ${Number(mt.profit) > 0 ? 'profit-positive' : Number(mt.profit) < 0 ? 'profit-negative' : ''}">
-                            ${mt.profit !== '-' ? (Number(mt.profit) >= 0 ? '+$' : '-$') + Math.abs(Number(mt.profit)).toFixed(2) : '-'}
-                        </span>
-                    </div>
-                    <div class="metric-item">
-                        <span class="metric-label">Equity</span>
-                        <span class="metric-value ${mt.equity !== '-' ? 'equity-badge' : ''}">
-                            ${mt.equity !== '-' ? '$' + Number(mt.equity).toFixed(2) : '-'}
-                        </span>
-                    </div>
-                    <div class="metric-item">
-                        <span class="metric-label">Free Margin</span>
-                        <span class="metric-value">${mt.margin !== '-' ? '$' + Number(mt.margin).toFixed(2) : '-'}</span>
                     </div>
                 </div>
             </div>
@@ -253,8 +277,12 @@ async function handleCreateMT(event) {
     submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creazione in corso...';
 
     try {
+        const nameInput = document.getElementById('param_name');
+        const customName = nameInput ? nameInput.value.trim() : '';
         const user = document.getElementById('param_user').value.trim();
         const accountId = parseInt(document.getElementById('param_account_id').value, 10);
+        const passwordInput = document.getElementById('param_password');
+        const passwordVal = passwordInput ? passwordInput.value : '';
         const serverName = document.getElementById('param_server').value.trim();
         const configText = document.getElementById('param_config').value.trim();
 
@@ -270,6 +298,12 @@ async function handleCreateMT(event) {
             }
         }
 
+        if (passwordVal) {
+            if (!parsedConfig) parsedConfig = {};
+            if (!parsedConfig.common) parsedConfig.common = {};
+            if (!parsedConfig.common.password) parsedConfig.common.password = passwordVal;
+        }
+
         // Handle servers.dat file upload if present
         let serversDatBase64 = null;
         const fileInput = document.getElementById('param_servers_dat');
@@ -280,6 +314,8 @@ async function handleCreateMT(event) {
         const payload = {
             user: user,
             account_id: accountId,
+            password: passwordVal || undefined,
+            name: customName || undefined,
             server_name: serverName,
             servers_dat: serversDatBase64,
             config: parsedConfig
@@ -365,6 +401,83 @@ async function deleteMT(id) {
         }
     } catch (err) {
         showToast(`Errore di rete durante l'eliminazione: ${err.message}`, 'error');
+    }
+}
+
+/* Modifica Nome Terminale Inline */
+function startRename(id) {
+    const nameContainer = document.getElementById(`name-container-${id}`);
+    const renameBox = document.getElementById(`rename-box-${id}`);
+    const renameInput = document.getElementById(`rename-input-${id}`);
+    if (nameContainer && renameBox && renameInput) {
+        nameContainer.style.display = 'none';
+        renameBox.style.display = 'inline-flex';
+        renameInput.focus();
+        renameInput.select();
+    }
+}
+
+function cancelRename(id) {
+    const nameContainer = document.getElementById(`name-container-${id}`);
+    const renameBox = document.getElementById(`rename-box-${id}`);
+    const renameInput = document.getElementById(`rename-input-${id}`);
+    const nameDisplay = document.getElementById(`name-display-${id}`);
+    if (nameContainer && renameBox) {
+        if (renameInput && nameDisplay) {
+            renameInput.value = nameDisplay.textContent.trim();
+        }
+        renameBox.style.display = 'none';
+        nameContainer.style.display = 'inline-flex';
+    }
+}
+
+function handleRenameKey(event, id) {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        saveRename(id);
+    } else if (event.key === 'Escape') {
+        event.preventDefault();
+        cancelRename(id);
+    }
+}
+
+async function saveRename(id) {
+    const renameInput = document.getElementById(`rename-input-${id}`);
+    const nameDisplay = document.getElementById(`name-display-${id}`);
+    if (!renameInput) return;
+
+    const newName = renameInput.value.trim();
+    if (!newName) {
+        showToast('Il nome del terminale non può essere vuoto', 'warning');
+        renameInput.focus();
+        return;
+    }
+
+    if (nameDisplay && newName === nameDisplay.textContent.trim()) {
+        cancelRename(id);
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/terminals/${encodeURIComponent(id)}/name`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: newName })
+        });
+
+        const data = await response.json();
+        if (response.ok) {
+            if (nameDisplay) {
+                nameDisplay.textContent = newName;
+                nameDisplay.title = `Clicca per modificare il nome: ${newName}`;
+            }
+            cancelRename(id);
+            showToast(`Nome aggiornato in "${newName}"`, 'success');
+        } else {
+            showToast(data.detail || 'Errore durante la rinomina del terminale', 'error');
+        }
+    } catch (err) {
+        showToast('Errore di rete durante il salvataggio del nome', 'error');
     }
 }
 
@@ -468,6 +581,7 @@ function closeEditConfigModal() {
 function closeAllModals() {
     closeCreateModal();
     closeEditConfigModal();
+    closeTelemetryModal();
 }
 
 /* Backup Export */
@@ -505,4 +619,306 @@ function readFileAsBase64(file) {
         reader.onerror = error => reject(error);
         reader.readAsDataURL(file);
     });
+}
+
+/* Telemetry Modal & Data Fetching (Posizioni, Storico, Candele, Log) */
+let currentTelemetryTerminalId = null;
+let currentTelemetryTerminalName = null;
+let activeTelemetryTab = 'positions';
+let currentCachedLogs = { terminal_logs: {}, mql5_logs: {} };
+
+async function openTelemetryModal(id, name) {
+    currentTelemetryTerminalId = id;
+    currentTelemetryTerminalName = name || id;
+
+    const sub = document.getElementById('telemetrySubtitle');
+    if (sub) sub.textContent = `Terminale: ${currentTelemetryTerminalName} (${id})`;
+
+    document.getElementById('telemetryModal').classList.add('open');
+    switchTelemetryTab(activeTelemetryTab || 'positions');
+}
+
+function closeTelemetryModal() {
+    document.getElementById('telemetryModal')?.classList.remove('open');
+    currentTelemetryTerminalId = null;
+}
+
+function switchTelemetryTab(tabName) {
+    activeTelemetryTab = tabName;
+
+    document.querySelectorAll('.telemetry-tabs .tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.telemetry-body .tab-pane').forEach(pane => pane.classList.remove('active'));
+
+    document.getElementById(`tabBtn-${tabName}`)?.classList.add('active');
+    document.getElementById(`pane-${tabName}`)?.classList.add('active');
+
+    loadActiveTelemetryTabData();
+}
+
+function refreshCurrentTelemetry() {
+    const icon = document.getElementById('telemetryRefreshIcon');
+    if (icon) icon.classList.add('fa-spin');
+    loadActiveTelemetryTabData().finally(() => {
+        setTimeout(() => icon?.classList.remove('fa-spin'), 400);
+    });
+}
+
+async function loadActiveTelemetryTabData() {
+    if (!currentTelemetryTerminalId) return;
+    const id = currentTelemetryTerminalId;
+
+    if (activeTelemetryTab === 'positions') {
+        await loadTelemetryPositions(id);
+    } else if (activeTelemetryTab === 'history') {
+        await loadTelemetryHistory(id);
+    } else if (activeTelemetryTab === 'candles') {
+        await loadTelemetryCandles(id);
+    } else if (activeTelemetryTab === 'logs') {
+        await loadTelemetryLogs(id);
+    }
+}
+
+async function loadTelemetryPositions(id) {
+    const posContainer = document.getElementById('positionsTableContainer');
+    const ordContainer = document.getElementById('ordersTableContainer');
+    const badge = document.getElementById('openPositionsCount');
+
+    try {
+        const res = await fetch(`/api/terminals/${id}/positions`);
+        if (!res.ok) throw new Error('Errore recupero posizioni');
+        const data = await res.json();
+
+        const positions = data.positions || {};
+        const orders = data.orders || {};
+        const posKeys = Object.keys(positions);
+        const ordKeys = Object.keys(orders);
+
+        if (badge) badge.textContent = posKeys.length;
+
+        // Render positions
+        if (posKeys.length === 0) {
+            posContainer.innerHTML = '<div class="empty-tab-state"><i class="fa-solid fa-inbox"></i> Nessuna posizione a mercato attiva</div>';
+        } else {
+            let html = `
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Ticket</th>
+                            <th>Simbolo</th>
+                            <th>Tipo</th>
+                            <th>Volume</th>
+                            <th>Prezzo Apertura</th>
+                            <th>S/L</th>
+                            <th>T/P</th>
+                            <th>Prezzo Attuale</th>
+                            <th>Profitto</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            posKeys.forEach(k => {
+                const p = positions[k];
+                const isBuy = p.type === 0 || String(p.type).toLowerCase().includes('buy');
+                const profit = Number(p.profit || 0);
+                const profitClass = profit > 0 ? 'profit-positive' : (profit < 0 ? 'profit-negative' : '');
+                html += `
+                    <tr>
+                        <td><code>#${p.ticket || k}</code></td>
+                        <td><strong>${p.symbol || '-'}</strong></td>
+                        <td><span class="badge-trade ${isBuy ? 'trade-buy' : 'trade-sell'}">${isBuy ? 'BUY' : 'SELL'}</span></td>
+                        <td>${p.volume !== undefined ? p.volume : '-'}</td>
+                        <td>${p.price_open !== undefined ? p.price_open : '-'}</td>
+                        <td>${p.sl !== undefined ? p.sl : '-'}</td>
+                        <td>${p.tp !== undefined ? p.tp : '-'}</td>
+                        <td>${p.price_current !== undefined ? p.price_current : '-'}</td>
+                        <td class="${profitClass}"><strong>${profit >= 0 ? '+$' : '-$'}${Math.abs(profit).toFixed(2)}</strong></td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table>';
+            posContainer.innerHTML = html;
+        }
+
+        // Render pending orders
+        if (ordKeys.length === 0) {
+            ordContainer.innerHTML = '<div class="empty-tab-state"><i class="fa-solid fa-inbox"></i> Nessun ordine pendente attivo</div>';
+        } else {
+            let html = `
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Ticket</th>
+                            <th>Simbolo</th>
+                            <th>Tipo Ordine</th>
+                            <th>Volume</th>
+                            <th>Prezzo Ordine</th>
+                            <th>S/L</th>
+                            <th>T/P</th>
+                            <th>Stato</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            ordKeys.forEach(k => {
+                const o = orders[k];
+                html += `
+                    <tr>
+                        <td><code>#${o.ticket || k}</code></td>
+                        <td><strong>${o.symbol || '-'}</strong></td>
+                        <td><span class="badge-trade trade-pending">${o.type || 'Ordine'}</span></td>
+                        <td>${o.volume_initial || o.volume || '-'}</td>
+                        <td>${o.price_open !== undefined ? o.price_open : '-'}</td>
+                        <td>${o.sl !== undefined ? o.sl : '-'}</td>
+                        <td>${o.tp !== undefined ? o.tp : '-'}</td>
+                        <td>Attivo</td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table>';
+            ordContainer.innerHTML = html;
+        }
+    } catch (e) {
+        posContainer.innerHTML = `<div class="empty-tab-state text-danger"><i class="fa-solid fa-triangle-exclamation"></i> ${e.message}</div>`;
+    }
+}
+
+async function loadTelemetryHistory(id) {
+    const container = document.getElementById('historyTableContainer');
+    try {
+        const res = await fetch(`/api/terminals/${id}/history`);
+        if (!res.ok) throw new Error('Errore recupero storico');
+        const data = await res.json();
+
+        const history = data.history || {};
+        const keys = Object.keys(history);
+
+        if (keys.length === 0) {
+            container.innerHTML = '<div class="empty-tab-state"><i class="fa-solid fa-inbox"></i> Nessuna transazione registrata nello storico</div>';
+            return;
+        }
+
+        let html = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Pos ID</th>
+                        <th>Simbolo</th>
+                        <th>Volume In/Out</th>
+                        <th>Prezzo Entrata</th>
+                        <th>Prezzo Uscita</th>
+                        <th>Profitto Realizzato</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+        keys.forEach(k => {
+            const h = history[k];
+            const dealIn = h.in || {};
+            const dealOut = h.out || {};
+            const symbol = dealIn.symbol || dealOut.symbol || '-';
+            const profit = Number(dealOut.profit || 0);
+            const profitClass = profit > 0 ? 'profit-positive' : (profit < 0 ? 'profit-negative' : '');
+            html += `
+                <tr>
+                    <td><code>#${k}</code></td>
+                    <td><strong>${symbol}</strong></td>
+                    <td>${dealIn.volume || '-'}${dealOut.volume ? ' / ' + dealOut.volume : ''}</td>
+                    <td>${dealIn.price || '-'}</td>
+                    <td>${dealOut.price || '-'}</td>
+                    <td class="${profitClass}"><strong>${profit >= 0 ? '+$' : '-$'}${Math.abs(profit).toFixed(2)}</strong></td>
+                </tr>
+            `;
+        });
+        html += '</tbody></table>';
+        container.innerHTML = html;
+    } catch (e) {
+        container.innerHTML = `<div class="empty-tab-state text-danger"><i class="fa-solid fa-triangle-exclamation"></i> ${e.message}</div>`;
+    }
+}
+
+async function loadTelemetryCandles(id) {
+    const container = document.getElementById('candlesChartsContainer');
+    try {
+        const res = await fetch(`/api/terminals/${id}/candles`);
+        if (!res.ok) throw new Error('Errore recupero candele');
+        const data = await res.json();
+
+        const charts = data.configured_charts || [];
+        if (charts.length === 0) {
+            container.innerHTML = '<div class="empty-tab-state"><i class="fa-solid fa-chart-candlestick"></i> Nessun grafico configurato nel profilo</div>';
+            return;
+        }
+
+        let html = '<div class="charts-grid">';
+        charts.forEach(c => {
+            html += `
+                <div class="chart-summary-card">
+                    <div class="chart-header">
+                        <span class="chart-symbol">${c.symbol}</span>
+                        <span class="chart-tf">${c.time_frame}</span>
+                    </div>
+                    <div class="chart-details">
+                        <div><i class="fa-solid fa-robot"></i> Expert: <strong>${c.expert_name || 'Nessuno'}</strong></div>
+                        <div><i class="fa-solid fa-wave-square"></i> Indicatore: <strong>${c.indicator_name || 'Nessuno'}</strong></div>
+                    </div>
+                </div>
+            `;
+        });
+        html += '</div>';
+        container.innerHTML = html;
+    } catch (e) {
+        container.innerHTML = `<div class="empty-tab-state text-danger"><i class="fa-solid fa-triangle-exclamation"></i> ${e.message}</div>`;
+    }
+}
+
+async function loadTelemetryLogs(id) {
+    const viewer = document.getElementById('logViewerContainer');
+    viewer.innerHTML = '<div class="log-line text-muted"><i class="fa-solid fa-spinner fa-spin"></i> Caricamento file di log...</div>';
+
+    try {
+        const res = await fetch(`/api/terminals/${id}/logs`);
+        if (!res.ok) throw new Error('Errore recupero log');
+        currentCachedLogs = await res.json();
+        renderActiveLogs();
+    } catch (e) {
+        viewer.innerHTML = `<div class="log-line text-danger"><i class="fa-solid fa-triangle-exclamation"></i> ${e.message}</div>`;
+    }
+}
+
+function renderActiveLogs() {
+    const viewer = document.getElementById('logViewerContainer');
+    const selectedSource = document.querySelector('input[name="logSource"]:checked')?.value || 'terminal';
+
+    const logsObj = selectedSource === 'mql5' ? (currentCachedLogs.mql5_logs || {}) : (currentCachedLogs.terminal_logs || {});
+    const fileNames = Object.keys(logsObj);
+
+    if (fileNames.length === 0) {
+        viewer.innerHTML = `<div class="log-line text-muted">Nessun file di log trovato per ${selectedSource === 'mql5' ? 'MQL5/Experts' : 'Terminale MT5'}.</div>`;
+        return;
+    }
+
+    let html = '';
+    fileNames.forEach(name => {
+        html += `<div class="log-file-header"><i class="fa-regular fa-file-lines"></i> ${name}</div>`;
+        const lines = logsObj[name] || [];
+        if (lines.length === 0) {
+            html += `<div class="log-line text-muted">File vuoto</div>`;
+        } else {
+            lines.forEach((line, idx) => {
+                html += `<div class="log-line"><span class="log-num">${idx + 1}</span><span class="log-text">${escapeHtml(line)}</span></div>`;
+            });
+        }
+    });
+
+    viewer.innerHTML = html;
+    viewer.scrollTop = viewer.scrollHeight;
+}
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
 }
