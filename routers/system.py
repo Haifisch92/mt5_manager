@@ -55,7 +55,7 @@ def export_system_status():
 
 
 @router.post("/api/backup/restore")
-def restore_backup(payload: MTRestoreSchema):
+async def restore_backup(payload: MTRestoreSchema):
     """
     Restore terminal fleet from sanitized backup by injecting user-provided passwords.
     """
@@ -69,6 +69,7 @@ def restore_backup(payload: MTRestoreSchema):
 
     restored_count = 0
     started_count = 0
+    restored_keys = []
     errors = []
 
     for key, inst_data in instances_map.items():
@@ -96,14 +97,13 @@ def restore_backup(payload: MTRestoreSchema):
             # Recreate MT5 folder if missing
             terminal_folder = Path(f"{manager.terminal_dst}/{user}.{login}")
             if not terminal_folder.exists():
-                manager.create_mt(broker_name=server)
+                await manager.create_mt(broker_name=server)
 
             manager.set_config(config)
             restored_count += 1
-
             if auto_start:
                 try:
-                    manager.start_mt()
+                    await manager.start_mt()
                     started_count += 1
                 except Exception as e:
                     logger.warning(f"Avviso avvio terminale {key} dopo ripristino: {e}")

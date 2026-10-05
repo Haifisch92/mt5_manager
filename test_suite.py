@@ -1,0 +1,243 @@
+import sys
+import time
+import json
+import inspect
+import asyncio
+import urllib.request
+import urllib.error
+
+BASE_URL = "http://127.0.0.1:8000"
+
+
+def http_req(path, method="GET", data=None):
+    url = f"{BASE_URL}{path}"
+    headers = {"Content-Type": "application/json"} if data else {}
+    body = json.dumps(data).encode("utf-8") if data else None
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            content = resp.read().decode("utf-8")
+            status = resp.status
+            try:
+                parsed = json.loads(content)
+            except Exception:
+                parsed = content
+            return status, parsed
+    except urllib.error.HTTPError as e:
+        content = e.read().decode("utf-8")
+        try:
+            parsed = json.loads(content)
+        except Exception:
+            parsed = content
+        return e.code, parsed
+
+
+def test_unit_async():
+    print("=== TEST UNITARI ASYNCIO (manager.py & context.py) ===")
+    from manager import MTmanager
+
+    # 0. Verifica coroutine async e firme originali intatte
+    m = MTmanager("C:/Terminal")
+    assert inspect.iscoroutinefunction(m.create_mt), "FAIL: create_mt deve essere una coroutine async!"
+    assert inspect.iscoroutinefunction(m.start_mt), "FAIL: start_mt deve essere una coroutine async!"
+    assert inspect.iscoroutinefunction(m.stop_mt), "FAIL: stop_mt deve essere una coroutine async!"
+    assert inspect.iscoroutinefunction(m.delete_mt), "FAIL: delete_mt deve essere una coroutine async!"
+    assert inspect.iscoroutinefunction(m.copy_contents), "FAIL: copy_contents deve essere una coroutine async!"
+    assert inspect.iscoroutinefunction(m.del_contents), "FAIL: del_contents deve essere una coroutine async!"
+
+    # Verifica firme esatte (nessun argomento aggiunto)
+    assert list(inspect.signature(m.create_mt).parameters.keys()) == ["broker_name"], "FAIL: firma create_mt modificata!"
+    assert list(inspect.signature(m.start_mt).parameters.keys()) == [], "FAIL: firma start_mt modificata!"
+    assert list(inspect.signature(m.stop_mt).parameters.keys()) == [], "FAIL: firma stop_mt modificata!"
+    assert list(inspect.signature(m.delete_mt).parameters.keys()) == [], "FAIL: firma delete_mt modificata!"
+    print(" [OK] 0. Metodi manager sono coroutine async e conservano le firme originali")
+
+    # 1. user.setter
+    m.user = "unit_user"
+    m.mt_instances["unit_user"]["unit_user.100"] = {"running": False}
+    m.user = "unit_user"
+    assert "unit_user.100" in m.mt_instances["unit_user"], "FAIL: user.setter ha azzerato le istanze!"
+    print(" [OK] 1. user.setter preserva le istanze")
+
+    # 2. stop_mt con PID None e process None
+    m.account = 100
+    m.mt_instances["unit_user"]["unit_user.100"] = {"pid": None, "process": None, "running": True}
+    res = asyncio.run(m.stop_mt())
+    assert res == 0, f"FAIL: stop_mt con PID None ha ritornato {res}"
+    assert m.mt_instances["unit_user"]["unit_user.100"]["running"] is False, "FAIL: running non e False"
+    print(" [OK] 2. stop_mt gestisce PID None senza crashare")
+
+    # 3. delete_mt isolato (cancella solo il singolo conto)
+    m.mt_instances["unit_user"]["unit_user.200"] = {"running": False}
+    res_del = asyncio.run(m.delete_mt())  # cancella 100
+    assert "unit_user.200" in m.mt_instances["unit_user"], "FAIL: delete_mt ha cancellato l'intero utente!"
+    assert "unit_user.100" not in m.mt_instances["unit_user"], "FAIL: unique_id non eliminato"
+    print(" [OK] 3. delete_mt cancella solo la singola istanza")
+
+    # 4. update_instances senza chiave common
+    m.mt_instances["unit_user"]["unit_user.300"] = {"config": {}}
+    m.update_instances()
+    print(" [OK] 4. update_instances gestisce config senza 'common'")
+
+    # 5. mt_logs con terminal_info None
+    logs = m.mt_logs(999999, "fake", "fake", "C:/Terminal/nonexistent/terminal64.exe")
+    assert logs == {}, f"FAIL: mt_logs doveva ritornare {{}}, ottenuto: {logs}"
+    print(" [OK] 5. mt_logs gestisce terminal_info() None")
+
+    # 6. mt_accountinfo accetta parametro path
+    sig = inspect.signature(m.mt_accountinfo)
+    assert "path" in sig.parameters, "FAIL: mt_accountinfo non accetta 'path'"
+    print(" [OK] 6. Metodi context accettano parametro path")
+
+    # 7. Isolamento concorrenza async tramite ContextVar (senza toccare le firme)
+    async def task_a():
+        m.user = "userA"
+        m.account = 111
+        await asyncio.sleep(0.05)
+        return m.user, m.account
+
+    async def task_b():
+        m.user = "userB"
+        m.account = 222
+        await asyncio.sleep(0.05)
+        return m.user, m.account
+
+    async def run_concurrent():
+        res_a, res_b = await asyncio.gather(task_a(), task_b())
+        assert res_a == ("userA", 111), f"FAIL: task_a contaminato {res_a}"
+        assert res_b == ("userB", 222), f"FAIL: task_b contaminato {res_b}"
+
+    asyncio.run(run_concurrent())
+    print(" [OK] 7. Isolamento di contesto tra task async paralleli garantito")
+
+    # 8. Chiamata corretta senza argomenti extra (stile manager.user = ...; manager.account = ...)
+    async def run_call_style():
+        m.user = "style_user"
+        m.account = 999
+        assert m.user == "style_user"
+        assert m.account == 999
+    asyncio.run(run_call_style())
+    print(" [OK] 8. Pattern d'uso manager.user / manager.account verificato")
+
+
+def test_fastapi_endpoints():
+    print("\n=== TEST INTEGRATI API FASTAPI ===")
+
+    # 1. GET /api/terminals
+    status, terminals = http_req("/api/terminals")
+    assert status == 200, f"FAIL /api/terminals: {status}"
+    print(f" [OK] 1. GET /api/terminals ({len(terminals)} terminali attivi)")
+
+    # 2. GET /api/status
+    status, status_data = http_req("/api/status")
+    assert status == 200, f"FAIL /api/status: {status}"
+    assert "vm_dayleft" in status_data, "FAIL: vm_dayleft mancante in /api/status"
+    for uid, inst in status_data["terminals"].items():
+        if "config" in inst and "common" in inst["config"]:
+            assert inst["config"]["common"].get("password") == "", f"FAIL: password in chiaro per {uid}!"
+    print(f" [OK] 2. GET /api/status (vm_dayleft={status_data['vm_dayleft']}, password mascherate)")
+
+    # 3. GET /api/status/export
+    status, export_data = http_req("/api/status/export")
+    assert status == 200, f"FAIL /api/status/export: {status}"
+    assert "instances" in export_data and "version" in export_data, "FAIL formato export"
+    print(f" [OK] 3. GET /api/status/export (versione {export_data['version']}, {export_data['total_instances']} istanze)")
+
+    # 4. GET /api/worker/status
+    status, worker = http_req("/api/worker/status")
+    assert status == 200, f"FAIL /api/worker/status: {status}"
+    assert worker.get("is_running") is True, "FAIL worker non in esecuzione"
+    print(f" [OK] 4. GET /api/worker/status (running={worker['is_running']}, run_count={worker['run_count']}, errors={worker['errors_count']})")
+
+    # 5. POST /api/worker/update
+    status, run_now = http_req("/api/worker/update", method="POST")
+    assert status == 200, f"FAIL /api/worker/update: {status}"
+    print(" [OK] 5. POST /api/worker/update (aggiornamento triggerato su richiesta)")
+
+    # 6. Test Lifecycle su Terminale Reale (lorenzo.67209391)
+    tid = "lorenzo.67209391"
+
+    status, cfg = http_req(f"/api/terminals/{tid}/config")
+    if status == 404:
+        c_status, c_resp = http_req(
+            "/api/terminals",
+            method="POST",
+            data={
+                "user": "lorenzo",
+                "account_id": 67209391,
+                "name": "RoboForex Main ECN",
+                "server_name": "RoboForex-ECN"
+            }
+        )
+        assert c_status == 200, f"FAIL creazione terminale {tid}: {c_status} {c_resp}"
+        status, cfg = http_req(f"/api/terminals/{tid}/config")
+
+    # 6a. GET /api/terminals/{id}/config
+    assert status == 200, f"FAIL GET config {tid}: {status}"
+    assert cfg.get("common", {}).get("password") == "", "FAIL: password visibile in GET config!"
+    print(f" [OK] 6. GET /api/terminals/{tid}/config (password protetta)")
+
+    # 6b. Start Terminal
+    status, start_resp = http_req(f"/api/terminals/{tid}/start", method="POST")
+    assert status == 200, f"FAIL start {tid}: {status} {start_resp}"
+    print(f" [OK] 7. POST /api/terminals/{tid}/start (avviato)")
+    time.sleep(2)
+
+    # 6c. GET /api/terminals/{id}/history
+    status, hist = http_req(f"/api/terminals/{tid}/history")
+    assert status == 200, f"FAIL history {tid}: {status}"
+    assert "history" in hist, "FAIL formato history"
+    print(f" [OK] 8. GET /api/terminals/{tid}/history ({len(hist['history'])} trade storici letti)")
+
+    # 6d. GET /api/terminals/{id}/positions
+    status, pos = http_req(f"/api/terminals/{tid}/positions")
+    assert status == 200, f"FAIL positions {tid}: {status}"
+    assert "positions" in pos and "orders" in pos, "FAIL formato positions"
+    print(f" [OK] 9. GET /api/terminals/{tid}/positions (posizioni ed ordini pendenti OK)")
+
+    # 6e. GET /api/terminals/{id}/candles
+    status, candles = http_req(f"/api/terminals/{tid}/candles")
+    assert status == 200, f"FAIL candles {tid}: {status}"
+    assert "configured_charts" in candles, "FAIL formato candles"
+    print(f" [OK] 10. GET /api/terminals/{tid}/candles (grafici configurati OK)")
+
+    # 6f. GET /api/terminals/{id}/logs
+    status, logs = http_req(f"/api/terminals/{tid}/logs")
+    assert status == 200, f"FAIL logs {tid}: {status}"
+    assert "terminal_logs" in logs and "mql5_logs" in logs, "FAIL formato logs"
+    print(f" [OK] 11. GET /api/terminals/{tid}/logs (log terminale ed EA letti)")
+
+    # 6g. PATCH /api/terminals/{id}/name (Rename)
+    status, rename_resp = http_req(f"/api/terminals/{tid}/name", method="PATCH", data={"name": "RoboForex Main ECN"})
+    assert status == 200, f"FAIL rename {tid}: {status}"
+    print(f" [OK] 12. PATCH /api/terminals/{tid}/name (rinominato)")
+
+    # 6h. Stop Terminal
+    status, stop_resp = http_req(f"/api/terminals/{tid}/stop", method="POST")
+    assert status == 200, f"FAIL stop {tid}: {status}"
+    print(f" [OK] 13. POST /api/terminals/{tid}/stop (fermato con successo)")
+
+    # 7. Frontend Pages
+    status, page_main = http_req("/")
+    assert status == 200 and "<!DOCTYPE html>" in page_main, "FAIL GET /"
+    print(" [OK] 14. GET / (Dashboard UI OK)")
+
+    status, page_restore = http_req("/restore")
+    assert status == 200 and "<!DOCTYPE html>" in page_restore, "FAIL GET /restore"
+    print(" [OK] 15. GET /restore (Pagina ripristino backup OK)")
+
+
+if __name__ == "__main__":
+    try:
+        test_unit_async()
+        test_fastapi_endpoints()
+        print("\n==================================================")
+        print(" TUTTI I TEST SONO PASSATI CON SUCCESSO! (15/15)")
+        print("==================================================")
+        sys.exit(0)
+    except Exception as e:
+        print(f"\n[X] ERRORE NELLA SUITE DI TEST: {e}")
+        import traceback
+        traceback.print_exc()
+        sys.exit(1)
+

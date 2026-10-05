@@ -72,24 +72,25 @@ class MTcontext:
 
 		for i in range(chart_number):
 
-			symbol = data["profile"]["charts"][i]["symbol"]
-			time_frame = data["profile"]["charts"][i]["time_frame"]
+			c = data["profile"]["charts"][i]
+			symbol = c.get("symbol", "EURUSD")
+			time_frame = c.get("time_frame", "D1")
 
-			load_expert = data["profile"]["charts"][i]["expert_name"] != ""
-			expert_name = load_expert = data["profile"]["charts"][i]["expert_name"]
-			expert_path = load_expert = data["profile"]["charts"][i]["expert_path"]
+			expert_name = c.get("expert_name", "")
+			load_expert = bool(expert_name)
+			expert_path = c.get("expert_path", "")
 
 			# expertmode	maschera di bit 1 (consenti algotrade) 2 (importa dll) 32 (consenti webrequest)
 			# puoi sommare quindi 33 (1 + 32) algotrade + webrequest
 			# fonte gpt da verificare !!!
-			expert_mode = load_expert = data["profile"]["charts"][i]["expert_mode"]
-			expert_input = load_expert = data["profile"]["charts"][i]["expert_input"]
+			expert_mode = c.get("expert_mode", 1)
+			expert_input = c.get("expert_input", [])
 
-			load_indicator = data["profile"]["charts"][i]["indicator_path"] != ""
-			indicator_name = data["profile"]["charts"][i]["indicator_name"]
-			indicator_path = data["profile"]["charts"][i]["indicator_path"]
-			indicator_input = data["profile"]["charts"][i]["indicator_input"]
-			indicator_graph = data["profile"]["charts"][i]["indicator_graph"]
+			indicator_path = c.get("indicator_path", "")
+			load_indicator = bool(indicator_path)
+			indicator_name = c.get("indicator_name", "")
+			indicator_input = c.get("indicator_input", [])
+			indicator_graph = c.get("indicator_graph", [])
 
 			scale = 4 		# zoom (0-5)
 			autoscroll = 1 	# autoscroll attivo
@@ -174,25 +175,30 @@ class MTcontext:
 			Select-Object Name, LicenseStatus, GracePeriodRemaining | 
 			ConvertTo-Json
 			"""
-		result = subprocess.run(
-			["powershell", "-Command", ps_command],
-			capture_output=True,
-			text=True,
-			check=True,
-		)
+		try:
+			result = subprocess.run(
+				["powershell", "-Command", ps_command],
+				capture_output=True,
+				text=True,
+				check=False,
+			)
 
-		if result.stdout.strip():
-			data = json.loads(result.stdout)
-
-			minutes_remaining = data["GracePeriodRemaining"]
-			days_remaining = minutes_remaining // 1440  # 1440 minuti in un giorno
+			if result.stdout.strip():
+				data = json.loads(result.stdout)
+				if isinstance(data, list):
+					data = data[0] if data else {}
+				minutes_remaining = data.get("GracePeriodRemaining", 0)
+				days_remaining = minutes_remaining // 1440  # 1440 minuti in un giorno
+		except Exception as e:
+			self._logger.warning(f"Errore recupero vm_dayleft: {e}")
 		
 		return days_remaining
 
-	def mt_accountinfo(self, login, password, server) -> dict:
+	def mt_accountinfo(self, login, password, server, path: str | None = None) -> dict:
 		info = {}
 
-		if not mt5.initialize():
+		init_ok = mt5.initialize(path=path, portable=True) if path else mt5.initialize()
+		if not init_ok:
 			self._logger.info(f"mt info, init failed error code: {mt5.last_error()}")
 			return info
 
@@ -204,16 +210,18 @@ class MTcontext:
 			info["balance"] = account_info.balance
 			info["equity"] = account_info.equity
 			info["margin"] = account_info.margin_free
+			info["profit"] = getattr(account_info, "profit", 0.0)
 	    
 		else:
 			self._logger.info(f"mt info, error on get account info error code: {mt5.last_error()}")
 		mt5.shutdown()
 		return info	
 
-	def mt_history(self, login, password, server) -> dict:
+	def mt_history(self, login, password, server, path: str | None = None) -> dict:
 		data = {}
 
-		if not mt5.initialize():
+		init_ok = mt5.initialize(path=path, portable=True) if path else mt5.initialize()
+		if not init_ok:
 			self._logger.info(f"mt info, init failed error code: {mt5.last_error()}")
 			return data
 
@@ -245,12 +253,13 @@ class MTcontext:
 		mt5.shutdown()
 		return data
 
-	def mt_positions(self, login, password, server) -> dict:
+	def mt_positions(self, login, password, server, path: str | None = None) -> dict:
 		data = {}
 		data["positions"] = {}
 		data["orders"] = {}
 
-		if not mt5.initialize():
+		init_ok = mt5.initialize(path=path, portable=True) if path else mt5.initialize()
+		if not init_ok:
 			self._logger.info(f"mt info, init failed error code: {mt5.last_error()}")
 			return data
 
@@ -259,20 +268,19 @@ class MTcontext:
 		positions = mt5.positions_get()
 
 		if positions is None:
-		    self._logger.info(f"errore nel recupero delle posizioni:", mt5.last_error())
+		    self._logger.info(f"errore nel recupero delle posizioni: {mt5.last_error()}")
 		elif len(positions) == 0:
-		    self._logger.info(f"nessuna posizione aperta al momento.")
+		    self._logger.info("nessuna posizione aperta al momento.")
 		else:
 		    pos_types = {0: "Buy", 1: "Sell"}
 		    for pos in positions:
 		        pos_type_str = pos_types.get(pos.type, str(pos.type))
 		        data["positions"][pos.ticket] = pos._asdict()
 
-
 		orders = mt5.orders_get()
 
 		if orders is None:
-		    self._logger.info("errore nel recupero degli ordini pendenti:", mt5.last_error())
+		    self._logger.info(f"errore nel recupero degli ordini pendenti: {mt5.last_error()}")
 		elif len(orders) == 0:
 		    self._logger.info("nessun ordine pendente attivo.")
 		else:
@@ -292,56 +300,45 @@ class MTcontext:
 		mt5.shutdown()
 		return data
 
-	def mt_logs(self, login, password, server, path) -> dict:
+	def mt_logs(self, login, password, server, path: str | None = None) -> dict:
 
-		if not mt5.initialize():
+		init_ok = mt5.initialize(path=path, portable=True) if path else mt5.initialize()
+		if not init_ok:
 			self._logger.info(f"mt info, init failed error code: {mt5.last_error()}")
 			return {}
 
 		mt5.login(login=login, password=password, server=server)
 
-
 		def leggi_tutti_i_log(directory_path: Path, etichetta: str) -> dict:
 		    """Scansiona e legge tutti i file .log nella cartella usando pathlib."""
-		    print(f"=== SCANSIONE CARTELLA: {etichetta} ===")
-		    print(f"Percorso: {directory_path}\n")
-
-		    # Verifica se la cartella esiste
 		    if not directory_path.exists():
-		        print("Attenzione: La cartella non esiste.\n")
 		        return {}
 
 		    logs_contenuto = {}
-
-		    # Scansiona direttamente tutti i file che terminano con .log
 		    for file_path in directory_path.glob("*.log"):
 		        try:
-		            # pathlib legge direttamente il file specificando l'encoding
 		            testo = file_path.read_text(encoding="utf-16", errors="ignore")
-		            righe = testo.splitlines()
-		            
-		            # file_path.name restituisce solo il nome del file (es. 20260913.log)
-		            logs_contenuto[file_path.name] = righe
-		            print(f" -> Letto file '{file_path.name}': {len(righe)} righe trovate.")
-		            
-		        except Exception as e:
-		            print(f" -> Errore durante la lettura di '{file_path.name}': {e}")
+		            logs_contenuto[file_path.name] = testo.splitlines()
+		        except Exception:
+		            try:
+		                testo = file_path.read_text(encoding="utf-8", errors="ignore")
+		                logs_contenuto[file_path.name] = testo.splitlines()
+		            except Exception as e:
+		                self._logger.warning(f"Errore lettura log {file_path.name}: {e}")
 
-		    print(f"Totale file letti per {etichetta}: {len(logs_contenuto)}\n")
 		    return logs_contenuto
 
+		term_info = mt5.terminal_info()
+		if not term_info:
+			mt5.shutdown()
+			return {}
 
-		# Convertiamo la stringa del percorso restituita da MT5 in un oggetto Path
-		data_path = Path(mt5.terminal_info().data_path)
-		print(data_path)
-		# 2. Definizione dei percorsi tramite l'operatore / di pathlib
+		data_path = Path(term_info.data_path)
 		terminal_logs_dir = data_path / "logs"
 		mql5_logs_dir = data_path / "MQL5" / "logs"
 
-		# 3. Lettura dei log
 		log_terminale = leggi_tutti_i_log(terminal_logs_dir, "Terminal Logs")
 		log_mql5 = leggi_tutti_i_log(mql5_logs_dir, "MQL5 / EA Logs")
-
 
 		mt5.shutdown()
 		return log_mql5

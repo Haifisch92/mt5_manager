@@ -145,6 +145,7 @@ def load_instances_from_disk():
                 "history": {},
                 "positions": {},
                 "running": inst.get("running", False),
+                "process": None,
                 "pid": inst.get("pid"),
                 "balance": inst.get("balance", "-"),
                 "equity": inst.get("equity", "-"),

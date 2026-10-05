@@ -1,5 +1,6 @@
 import json
 import copy
+import asyncio
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
@@ -49,7 +50,7 @@ def list_terminals():
 
 
 @router.post("/terminals")
-def create_terminal(data: MTCreateSchema):
+async def create_terminal(data: MTCreateSchema):
     """Create a new MT5 terminal instance folder with portable setup and config."""
     try:
         user = data.user.strip()
@@ -58,7 +59,7 @@ def create_terminal(data: MTCreateSchema):
         manager.account = account_id
 
         broker = data.server_name.strip() if data.server_name else None
-        manager.create_mt(broker_name=broker)
+        await manager.create_mt(broker_name=broker)
 
         if data.config:
             cfg = copy.deepcopy(data.config)
@@ -104,9 +105,8 @@ def create_terminal(data: MTCreateSchema):
         logger.error(f"Errore creazione terminale: {e}")
         raise HTTPException(status_code=500, detail=f"Errore durante la creazione: {str(e)}")
 
-
 @router.post("/terminals/{terminal_id}/start")
-def start_terminal(terminal_id: str):
+async def start_terminal(terminal_id: str):
     """Start the specified MT5 terminal in portable mode."""
     user, acc_id, uid, inst = find_terminal(terminal_id)
     if not inst:
@@ -123,11 +123,11 @@ def start_terminal(terminal_id: str):
             logger.info(f"Cartella terminale {uid} non trovata su disco, ricreazione automatica...")
             broker = inst.get("config", {}).get("common", {}).get("server") or inst.get("server")
             existing_config = copy.deepcopy(inst.get("config", {}))
-            manager.create_mt(broker_name=broker)
+            await manager.create_mt(broker_name=broker)
             if existing_config:
                 manager.set_config(existing_config)
 
-        res = manager.start_mt()
+        res = await manager.start_mt()
         save_instances_to_disk()
         if res == 0:
             return {"status": "success", "message": f"Terminale {uid} avviato!"}
@@ -139,7 +139,7 @@ def start_terminal(terminal_id: str):
 
 
 @router.post("/terminals/{terminal_id}/stop")
-def stop_terminal(terminal_id: str):
+async def stop_terminal(terminal_id: str):
     """Stop the specified MT5 terminal process."""
     user, acc_id, uid, inst = find_terminal(terminal_id)
     if not inst:
@@ -148,13 +148,13 @@ def stop_terminal(terminal_id: str):
     try:
         manager.user = user
         manager.account = acc_id
-        if not inst.get("pid"):
+        if not inst.get("pid") and not inst.get("process"):
             inst["running"] = False
             inst["pid"] = None
             save_instances_to_disk()
             return {"status": "success", "message": f"Terminale {uid} già fermo"}
 
-        manager.stop_mt()
+        await manager.stop_mt()
         save_instances_to_disk()
         return {"status": "success", "message": f"Terminale {uid} fermato"}
     except Exception as e:
@@ -163,7 +163,7 @@ def stop_terminal(terminal_id: str):
 
 
 @router.delete("/terminals/{terminal_id}")
-def delete_terminal(terminal_id: str):
+async def delete_terminal(terminal_id: str):
     """Delete the terminal folder and remove it from manager state."""
     user, acc_id, uid, inst = find_terminal(terminal_id)
     if not inst:
@@ -172,7 +172,7 @@ def delete_terminal(terminal_id: str):
     try:
         manager.user = user
         manager.account = acc_id
-        manager.delete_mt()
+        await manager.delete_mt()
         save_instances_to_disk()
         return {"status": "success", "message": f"Terminale {uid} eliminato"}
     except Exception as e:
@@ -359,4 +359,3 @@ def place_test_trade(terminal_id: str, symbol: str = "EURUSD", volume: float = 0
             pass
         logger.error(f"Errore esecuzione test trade su {uid}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
-

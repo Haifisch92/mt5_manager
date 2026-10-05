@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
@@ -7,7 +8,7 @@ router = APIRouter(prefix="/api/terminals", tags=["Telemetry"])
 
 
 @router.get("/{terminal_id}/history")
-def get_terminal_history(terminal_id: str):
+async def get_terminal_history(terminal_id: str):
     """Retrieve deal/trade history for the terminal."""
     user, acc_id, uid, inst = find_terminal(terminal_id)
     if not inst:
@@ -22,18 +23,21 @@ def get_terminal_history(terminal_id: str):
     if inst.get("running") and login and password and server:
         try:
             term_path = f"{manager.terminal_dst}/{uid}/terminal64.exe"
-            live_history = manager.mt_history(login, password, server, path=term_path)
+            live_history = await asyncio.to_thread(manager.mt_history, login, password, server, path=term_path)
             if live_history:
                 inst["history"] = live_history
                 return live_history
         except Exception as e:
             logger.warning(f"Impossibile leggere storico live per {uid}: {e}")
 
-    return inst.get("history", {"history": {}})
+    hist = inst.get("history")
+    if isinstance(hist, dict) and "history" in hist:
+        return hist
+    return {"history": hist if isinstance(hist, dict) else {}}
 
 
 @router.get("/{terminal_id}/positions")
-def get_terminal_positions(terminal_id: str):
+async def get_terminal_positions(terminal_id: str):
     """Retrieve open positions and pending orders for the terminal."""
     user, acc_id, uid, inst = find_terminal(terminal_id)
     if not inst:
@@ -47,14 +51,20 @@ def get_terminal_positions(terminal_id: str):
     if inst.get("running") and login and password and server:
         try:
             term_path = f"{manager.terminal_dst}/{uid}/terminal64.exe"
-            live_pos = manager.mt_positions(login, password, server, path=term_path)
+            live_pos = await asyncio.to_thread(manager.mt_positions, login, password, server, path=term_path)
             if live_pos:
                 inst["positions"] = live_pos
                 return live_pos
         except Exception as e:
             logger.warning(f"Impossibile leggere posizioni live per {uid}: {e}")
 
-    return inst.get("positions", {"positions": {}, "orders": {}})
+    pos = inst.get("positions")
+    if isinstance(pos, dict) and "positions" in pos and "orders" in pos:
+        return pos
+    return {
+        "positions": pos.get("positions", {}) if isinstance(pos, dict) else {},
+        "orders": pos.get("orders", {}) if isinstance(pos, dict) else {}
+    }
 
 
 @router.get("/{terminal_id}/candles")
@@ -87,7 +97,7 @@ def get_terminal_candles(terminal_id: str):
 
 
 @router.get("/{terminal_id}/logs")
-def get_terminal_logs(terminal_id: str):
+async def get_terminal_logs(terminal_id: str):
     """Retrieve terminal and MQL5 logs for the terminal."""
     user, acc_id, uid, inst = find_terminal(terminal_id)
     if not inst:
@@ -115,8 +125,8 @@ def get_terminal_logs(terminal_id: str):
                         result[f.name] = [f"Errore lettura file log: {e}"]
         return result
 
-    logs_data["terminal_logs"] = read_log_dir(term_logs_dir)
-    logs_data["mql5_logs"] = read_log_dir(mql5_logs_dir)
+    logs_data["terminal_logs"] = await asyncio.to_thread(read_log_dir, term_logs_dir)
+    logs_data["mql5_logs"] = await asyncio.to_thread(read_log_dir, mql5_logs_dir)
 
     # If empty, merge cached inst["logs"]
     if not logs_data["terminal_logs"] and not logs_data["mql5_logs"]:
@@ -125,3 +135,4 @@ def get_terminal_logs(terminal_id: str):
             logs_data["mql5_logs"] = cached_logs
 
     return logs_data
+
