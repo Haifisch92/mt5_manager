@@ -96,15 +96,13 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 <!-- Todo -->
 ## TODO
 
-- [x] schedulare un worker che faccia l update dei dati delle MT (FastApi - main.py)
-- [x] get dei log storico posizioni, posizioni aperte e storico candele (FastApi - main.py)
-- [x] status vm o backup , deve cancellare le password dal dizionario e aggiungere i vm day left (FastApi - main.py)
-- [x] pagina per gestire il riavvio tramite backup chiedendo nuovamente le password delle istanze (FastApi -main.py)
-- [x] da edit config non si devono vedere le password (FastApi - main.py)
+- [x] il config json da compilazione automatica da problemi , serve ? lo togliamo ?
+- [x] se viene chiusa la mt manualmente si riapre in automatico ma senza config file specificato e quando la stoppi da pulsante poi non viene chiusa, predisporre la selezione di due opzioni 1 si riapre col config 2 viene controllato lo stato e la ui viene aggiornata a mt spenta
+
+- [ ] al primo start non trova mai il config.ini, il problema è di conccorrenza se commento l eliminazione dell config.ini e lascio il file , il problema non si presenta, valutare di mettere questa eliminazione nel worker ??? 
+- [ ] in create mt butta sul terminale errori
 
 - [ ] testare la create_profile e la nuova modifica su inputs degli indicatori (manager.py)
-- [ ] ultimare la funzione per prendere lo storico dati e i log context.py)
-- [ ] fare una funzione per salvare in mt_instances lo storico candele relative ai grafici della mt (context.py)
 - [ ] sistemare il logging (context.py)
 - [ ] criptare le password della mt ??? (manager.py)
 

@@ -234,7 +234,7 @@ class MTmanager(MTcontext):
 		except Exception as e:
 			self._logger.error(f"errore nello start mt : {e}")
 			return -1
-
+		"""
 		if mtconfig:
 			await asyncio.sleep(0.5)
 			try:
@@ -244,7 +244,7 @@ class MTmanager(MTcontext):
 					self._logger.info("config.ini eliminato correttamente")
 			except Exception as e:
 				self._logger.error(f"errore nell eliminare il config.ini : {e}")
-
+		"""
 		return 0
 
 	async def stop_mt(self) -> int:
