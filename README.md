@@ -99,8 +99,11 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 - [x] il config json da compilazione automatica da problemi , serve ? lo togliamo ?
 - [x] se viene chiusa la mt manualmente si riapre in automatico ma senza config file specificato e quando la stoppi da pulsante poi non viene chiusa, predisporre la selezione di due opzioni 1 si riapre col config 2 viene controllato lo stato e la ui viene aggiornata a mt spenta
 
-- [ ] al primo start non trova mai il config.ini, il problema è di conccorrenza se commento l eliminazione dell config.ini e lascio il file , il problema non si presenta, valutare di mettere questa eliminazione nel worker ??? 
-- [ ] in create mt butta sul terminale errori
+- [ ] al primo start non trova mai il config.ini, il problema è di conccorrenza se commento l eliminazione dell config.ini e lascio il file , il problema non si presenta, fare gestire questa eliminazione a uno script di metatrader
+- [ ] controllare errori terminale
+- [ ] se chiudo la mt a mano viene riavviata automaticamente (non deve è la lib mt5 python che la avvia), un worker controlla lo stato dei processi iterando su mt_dict process.returncode is None significa che il processo è attivo altrimenti è chiuso... se attivo fa la chiamata a mt5 lib per prendere i valori di balance altrimenti se è chiuso aggiorna la ui e mt_instaces a metatrader fermata, apre il file expert_data.txt(path/MQL5/expert_data.txt) delle metatrader e copia il contenuto in mt_instances 
+- [ ] togliere dalle card delle metatrader l icona server.dat e l icona del PID
+- [ ] controllare i valori in eccesso su instances.json
 
 - [ ] testare la create_profile e la nuova modifica su inputs degli indicatori (manager.py)
 - [ ] sistemare il logging (context.py)
