@@ -4,17 +4,48 @@ import asyncio
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 
-from schemas import MTRestoreSchema
+from schemas import MTRestoreSchema, MTSettingsSchema
 from state import (
     manager,
     logger,
     worker_state,
     get_cached_vm_dayleft,
     sanitize_all_instances,
-    save_instances_to_disk
+    save_instances_to_disk,
+    fleet_settings,
+    save_settings
 )
 
 router = APIRouter(tags=["System & Backup"])
+
+
+@router.get("/api/settings")
+def get_fleet_settings():
+    """Return current fleet configuration including manual_close_policy."""
+    return fleet_settings
+
+
+@router.post("/api/settings")
+def update_fleet_settings(payload: MTSettingsSchema):
+    """
+    Update fleet configuration.
+    Valid manual_close_policy values: 'keep_stopped', 'auto_restart'.
+    """
+    policy = payload.manual_close_policy.strip()
+    if policy not in ("keep_stopped", "auto_restart"):
+        raise HTTPException(
+            status_code=400,
+            detail="Valore policy non valido. Usare 'keep_stopped' oppure 'auto_restart'"
+        )
+    fleet_settings["manual_close_policy"] = policy
+    save_settings()
+    logger.info(f"Fleet policy chiusura manuale aggiornata a: {policy}")
+    return {
+        "status": "success",
+        "message": f"Policy chiusura manuale aggiornata a '{policy}'",
+        "settings": fleet_settings
+    }
+
 
 
 @router.get("/api/status")

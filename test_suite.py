@@ -1,10 +1,13 @@
 import sys
+import os
 import time
 import json
 import inspect
 import asyncio
+from pathlib import Path
 import urllib.request
 import urllib.error
+
 
 BASE_URL = "http://127.0.0.1:8000"
 
@@ -106,8 +109,31 @@ def test_unit_async():
     asyncio.run(run_concurrent())
     print(" [OK] 7. Concorrenza senza race condition con user e account_id espliciti")
 
+    # 8. is_pid_alive helper
+    import os
+    from state import is_pid_alive, read_terminal_csv_files
+    assert is_pid_alive(os.getpid()) is True, "FAIL: current pid deve risultare vivo"
+    assert is_pid_alive(999999) is False, "FAIL: pid 999999 deve risultare non attivo"
+    print(" [OK] 8. is_pid_alive rileva correttamente processi attivi e terminati")
+
+    # 9. read_terminal_csv_files
+    import tempfile, shutil
+    tmpdir = Path(tempfile.mkdtemp())
+    csv_dir = tmpdir / "testuser.888" / "MQL5" / "Files"
+    csv_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        (csv_dir / "account.csv").write_text("balance=25000.50\nequity=25150.00\nprofit=149.50\n", encoding="utf-8")
+        parsed = read_terminal_csv_files(str(tmpdir), "testuser.888")
+        assert parsed.get("balance") == "25000.50", f"FAIL parse balance: {parsed}"
+        assert parsed.get("equity") == "25150.00", f"FAIL parse equity: {parsed}"
+        assert "account.csv" in parsed.get("files", {}), "FAIL file name in parsed"
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+    print(" [OK] 9. read_terminal_csv_files legge ed estrae metriche da CSV")
+
 
 def test_fastapi_endpoints():
+
     print("\n=== TEST INTEGRATI API FASTAPI ===")
 
     # 1. GET /api/terminals
@@ -213,14 +239,23 @@ def test_fastapi_endpoints():
     assert status == 200 and "<!DOCTYPE html>" in page_restore, "FAIL GET /restore"
     print(" [OK] 15. GET /restore (Pagina ripristino backup OK)")
 
+    # 8. Fleet Settings API
+    status, settings = http_req("/api/settings")
+    assert status == 200 and "manual_close_policy" in settings, "FAIL GET /api/settings"
+    status, post_set = http_req("/api/settings", method="POST", data={"manual_close_policy": "auto_restart"})
+    assert status == 200 and post_set.get("settings", {}).get("manual_close_policy") == "auto_restart", "FAIL POST /api/settings"
+    http_req("/api/settings", method="POST", data={"manual_close_policy": "keep_stopped"})
+    print(" [OK] 16. GET & POST /api/settings (gestione policy chiusura manuale OK)")
+
 
 if __name__ == "__main__":
     try:
         test_unit_async()
         test_fastapi_endpoints()
         print("\n==================================================")
-        print(" TUTTI I TEST SONO PASSATI CON SUCCESSO! (15/15)")
+        print(" TUTTI I TEST SONO PASSATI CON SUCCESSO! (16/16)")
         print("==================================================")
+
         sys.exit(0)
     except Exception as e:
         print(f"\n[X] ERRORE NELLA SUITE DI TEST: {e}")

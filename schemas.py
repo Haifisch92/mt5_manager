@@ -24,3 +24,11 @@ class MTRestoreSchema(BaseModel):
     backup: dict = Field(..., description="Oggetto JSON di backup sanitizzato")
     passwords: Dict[str, str] = Field(..., description="Mappa unique_id -> password per ciascun conto")
     auto_start: bool = Field(True, description="Se True, avvia automaticamente i terminali dopo il ripristino")
+
+
+class MTSettingsSchema(BaseModel):
+    manual_close_policy: str = Field(
+        "keep_stopped",
+        description="Policy chiusura imprevista/manuale: 'keep_stopped' oppure 'auto_restart'"
+    )
+

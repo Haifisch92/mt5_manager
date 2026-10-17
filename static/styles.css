@@ -1409,3 +1409,41 @@ body {
     word-break: break-all;
     white-space: pre-wrap;
 }
+
+/* Policy Selector Box */
+.policy-selector-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 6px 12px;
+    font-size: 13px;
+    box-shadow: var(--shadow-sm);
+}
+
+.policy-icon {
+    color: var(--primary);
+    font-size: 14px;
+}
+
+.policy-label {
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.policy-select {
+    background: transparent;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    cursor: pointer;
+    outline: none;
+    padding-right: 4px;
+}
+
+.policy-select:focus {
+    color: var(--primary);
+}

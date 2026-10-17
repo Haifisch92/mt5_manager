@@ -59,9 +59,20 @@
                 </div>
                 <p class="subtitle">Gestisci, avvia e monitora le istanze isolate in esecuzione</p>
             </div>
-            <button class="btn btn-icon-only" onclick="refreshDashboard()" title="Aggiorna stato">
-                <i class="fa-solid fa-arrows-rotate" id="refreshIcon"></i>
-            </button>
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div class="policy-selector-box" title="Comportamento in caso di chiusura imprevista o manuale di una MT">
+                    <i class="fa-solid fa-power-off policy-icon"></i>
+                    <span class="policy-label">Chiusura MT:</span>
+                    <select id="selectClosePolicy" class="policy-select" onchange="handlePolicyChange(this.value)">
+                        <option value="keep_stopped">Resta Spenta (Dati CSV)</option>
+                        <option value="auto_restart">Riavvio Forzato</option>
+                    </select>
+                </div>
+                <button class="btn btn-icon-only" onclick="refreshDashboard()" title="Aggiorna stato">
+                    <i class="fa-solid fa-arrows-rotate" id="refreshIcon"></i>
+                </button>
+            </div>
+
         </div>
 
         <!-- Terminals Grid -->

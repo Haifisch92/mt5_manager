@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import time
 import copy
@@ -13,6 +14,141 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 BASE_DIR = Path(__file__).resolve().parent
 INSTANCES_FILE = BASE_DIR / "instances.json"
 CONFIG_TEMPLATE_FILE = BASE_DIR / "config.json"
+SETTINGS_FILE = BASE_DIR / "settings.json"
+
+# Fleet Settings (e.g. manual_close_policy: 'keep_stopped' vs 'auto_restart')
+fleet_settings = {
+    "manual_close_policy": "keep_stopped"
+}
+
+
+def load_settings():
+    """Load settings from settings.json if present."""
+    if SETTINGS_FILE.exists():
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    fleet_settings.update(data)
+        except Exception as e:
+            logger.warning(f"Errore lettura {SETTINGS_FILE}: {e}")
+
+
+def save_settings():
+    """Persist fleet settings to settings.json."""
+    try:
+        with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
+            json.dump(fleet_settings, f, indent=4)
+    except Exception as e:
+        logger.error(f"Errore salvataggio {SETTINGS_FILE}: {e}")
+
+
+load_settings()
+
+
+def is_pid_alive(pid: int | None) -> bool:
+    """Check if process with given PID is still active in OS kernel."""
+    if not pid:
+        return False
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            kernel32 = ctypes.windll.kernel32
+            # 0x1000 = PROCESS_QUERY_LIMITED_INFORMATION
+            handle = kernel32.OpenProcess(0x1000, False, int(pid))
+            if not handle:
+                return False
+            exit_code = wintypes.DWORD()
+            res = kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+            kernel32.CloseHandle(handle)
+            # 259 = STILL_ACTIVE
+            return bool(res and exit_code.value == 259)
+        except Exception:
+            return False
+    else:
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except (OSError, ValueError):
+            return False
+
+
+def read_terminal_csv_files(terminal_dst: str, unique_id: str) -> dict:
+    """
+    Read all CSV files from {terminal_dst}/{unique_id}/MQL5/Files/.
+    Returns a dictionary of parsed files and extracted financial metrics.
+    """
+    files_dir = Path(terminal_dst) / unique_id / "MQL5" / "Files"
+    if not files_dir.exists():
+        return {}
+
+    import csv
+
+    parsed_files = {}
+    extracted_metrics = {}
+
+    candidates = list(files_dir.glob("*.csv")) + [
+        f for f in files_dir.glob("*.txt") if f.name.lower() != "config.ini"
+    ]
+
+    for file_path in sorted(candidates):
+        content = None
+        for enc in ("utf-8", "utf-16", "cp1252", "latin-1"):
+            try:
+                content = file_path.read_text(encoding=enc).strip()
+                break
+            except Exception:
+                continue
+
+        if not content:
+            continue
+
+        try:
+            lines = [l.strip() for l in content.splitlines() if l.strip()]
+            if not lines:
+                continue
+
+            file_result = {}
+            is_key_val = True
+            for l in lines:
+                if "=" in l:
+                    parts = l.split("=", 1)
+                    k, v = parts[0].strip().lower(), parts[1].strip()
+                    file_result[k] = v
+                elif "," in l and len(l.split(",")) == 2:
+                    parts = l.split(",", 1)
+                    k, v = parts[0].strip().lower(), parts[1].strip()
+                    file_result[k] = v
+                else:
+                    is_key_val = False
+                    break
+
+            if is_key_val and file_result:
+                parsed_files[file_path.name] = file_result
+                for metric in ("balance", "equity", "margin", "profit"):
+                    if metric in file_result:
+                        extracted_metrics[metric] = file_result[metric]
+            else:
+                reader = csv.DictReader(lines)
+                rows = list(reader)
+                if rows:
+                    parsed_files[file_path.name] = rows
+                    first_row = {k.lower(): v for k, v in rows[0].items() if k}
+                    for metric in ("balance", "equity", "margin", "profit"):
+                        if metric in first_row:
+                            extracted_metrics[metric] = first_row[metric]
+                else:
+                    parsed_files[file_path.name] = lines
+
+        except Exception as e:
+            logger.warning(f"Errore parsing file CSV {file_path}: {e}")
+            parsed_files[file_path.name] = {"raw": content}
+
+    result = {"files": parsed_files}
+    result.update(extracted_metrics)
+    return result
+
 
 # Central MTmanager instance
 manager = MTmanager(
@@ -20,6 +156,7 @@ manager = MTmanager(
     terminal_dst=os.getenv("MT5_TERMINAL_DST", "C:/Terminal"),
     files_path=os.getenv("MT5_FILES_PATH", "C:/TerminalFiles")
 )
+
 
 # Background Worker State
 worker_state = {
@@ -97,7 +234,8 @@ def save_instances_to_disk():
                     "profit": inst.get("profit", "-"),
                     "equity": inst.get("equity", "-"),
                     "margin": inst.get("margin", "-"),
-                    "config": inst.get("config", {})
+                    "config": inst.get("config", {}),
+                    "csv_data": inst.get("csv_data", {})
                 }
 
         if INSTANCES_FILE.exists():
@@ -133,6 +271,7 @@ def load_instances_from_disk():
                 "name": inst.get("name") or f"{user}_{uid.split('.')[-1]}",
                 "path": inst.get("path") or manager.terminal_dst,
                 "config": inst.get("config", {}),
+                "csv_data": inst.get("csv_data", {}),
                 "logs": {},
                 "history": {},
                 "positions": {},
@@ -180,7 +319,8 @@ def sanitize_all_instances() -> dict:
                 "profit": inst.get("profit", "-"),
                 "equity": inst.get("equity", "-"),
                 "margin": inst.get("margin", "-"),
-                "config": sanitize_config(inst.get("config", {}))
+                "config": sanitize_config(inst.get("config", {})),
+                "csv_data": inst.get("csv_data", {})
             }
     return sanitized
 

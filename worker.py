@@ -1,29 +1,102 @@
 import asyncio
 import time
-from state import logger, worker_state, manager, save_instances_to_disk
+from state import (
+    logger,
+    worker_state,
+    manager,
+    save_instances_to_disk,
+    is_pid_alive,
+    read_terminal_csv_files,
+    fleet_settings
+)
 
 
 async def update_worker_loop():
     """
-    Background worker that runs periodically (every 15s) and calls
-    manager.update_instances() in a separate thread.
+    Background worker that runs periodically (every 10s):
+    1. Checks if any running MT5 instance was manually closed by inspecting
+       process.returncode and OS kernel PID liveness.
+    2. Depending on policy ('auto_restart' vs 'keep_stopped'):
+       - 'auto_restart': forces restart via manager.start_mt(user, account_id).
+       - 'keep_stopped': sets running=False, process=None, pid=None, parses all
+         CSV files in MQL5/Files/ and copies data to mt_instances, then saves state.
+    3. If any instances remain actively running, calls manager.update_instances()
+       in a worker thread to fetch fresh balance/equity via MT5 API, ensuring dead
+       terminals are NEVER inadvertently relaunched by the python MT5 library.
     """
     worker_state["is_running"] = True
-    logger.info("Worker di aggiornamento istanze MT5 avviato.")
+    logger.info("Worker di monitoraggio e aggiornamento istanze MT5 avviato.")
 
     # Initial delay so FastAPI startup completes immediately
     await asyncio.sleep(5)
 
     while worker_state["is_running"]:
         try:
-            # Check if any instance is running before invoking MT5 update
-            has_running = any(
-                inst.get("running")
-                for u in manager.mt_instances.values()
-                for inst in u.values()
-            )
+            active_running_instances = []
 
-            if has_running:
+            # Step 1: Check process liveness for each managed instance
+            for user in list(manager.mt_instances.keys()):
+                for unique_id in list(manager.mt_instances[user].keys()):
+                    inst = manager.mt_instances[user][unique_id]
+                    if not inst.get("running"):
+                        continue
+
+                    proc = inst.get("process")
+                    pid = inst.get("pid")
+
+                    is_dead = False
+                    if proc is not None and proc.returncode is not None:
+                        is_dead = True
+                    elif pid is not None and not is_pid_alive(pid):
+                        is_dead = True
+                    elif proc is None and pid is None:
+                        is_dead = True
+
+                    if is_dead:
+                        acc_id_raw = (
+                            inst.get("config", {}).get("common", {}).get("login")
+                            or unique_id.split(".")[-1]
+                        )
+                        try:
+                            acc_id = int(acc_id_raw)
+                        except ValueError:
+                            acc_id = acc_id_raw
+
+                        policy = inst.get("close_policy") or fleet_settings.get(
+                            "manual_close_policy", "keep_stopped"
+                        )
+
+                        if policy == "auto_restart":
+                            logger.info(
+                                f"[Worker] Rilevata chiusura manuale per {unique_id}. "
+                                f"Eseguo RIAVVIO FORZATO..."
+                            )
+                            start_res = await manager.start_mt(user, acc_id)
+                            if start_res == 0 and inst.get("running"):
+                                active_running_instances.append(unique_id)
+                            save_instances_to_disk()
+                        else:
+                            logger.info(
+                                f"[Worker] Rilevata chiusura manuale per {unique_id}. "
+                                f"La MT resta spenta, aggiorno UI e leggo CSV da MQL5/Files..."
+                            )
+                            inst["running"] = False
+                            inst["process"] = None
+                            inst["pid"] = None
+
+                            csv_info = read_terminal_csv_files(manager.terminal_dst, unique_id)
+                            if csv_info:
+                                inst["csv_data"] = csv_info.get("files", {})
+                                for metric in ("balance", "equity", "margin", "profit"):
+                                    if metric in csv_info and csv_info[metric]:
+                                        inst[metric] = csv_info[metric]
+
+                            save_instances_to_disk()
+                    else:
+                        active_running_instances.append(unique_id)
+
+            # Step 2: Call update_instances ONLY if there are genuinely running terminals
+            if active_running_instances:
                 await asyncio.to_thread(manager.update_instances)
                 save_instances_to_disk()
 
@@ -32,6 +105,6 @@ async def update_worker_loop():
         except Exception as e:
             worker_state["errors_count"] += 1
             worker_state["last_error"] = str(e)
-            logger.warning(f"Errore durante update_instances nel worker: {e}")
+            logger.warning(f"Errore durante monitoraggio nel worker: {e}")
 
-        await asyncio.sleep(15)
+        await asyncio.sleep(10)

@@ -4,7 +4,9 @@ let defaultJsonTemplate = null;
 document.addEventListener('DOMContentLoaded', () => {
     loadTerminals();
     loadSystemStatus();
+    loadFleetSettings();
     fetchDefaultConfigTemplate();
+
 
     // Setup servers.dat file picker feedback
     const serversDatInput = document.getElementById('param_servers_dat');
@@ -103,6 +105,41 @@ async function loadSystemStatus() {
         console.warn('Errore recupero stato sistema:', err);
     }
 }
+
+/* System Settings & Policy */
+async function loadFleetSettings() {
+    try {
+        const res = await fetch('/api/settings');
+        if (res.ok) {
+            const data = await res.json();
+            const select = document.getElementById('selectClosePolicy');
+            if (select && data.manual_close_policy) {
+                select.value = data.manual_close_policy;
+            }
+        }
+    } catch (e) {
+        console.warn('Impossibile recuperare impostazioni flotta:', e);
+    }
+}
+
+async function handlePolicyChange(newPolicy) {
+    try {
+        const res = await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ manual_close_policy: newPolicy })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            showToast(data.message || 'Policy aggiornata', 'success');
+        } else {
+            showToast(data.detail || 'Errore aggiornamento policy', 'error');
+        }
+    } catch (e) {
+        showToast('Errore di rete durante aggiornamento policy', 'error');
+    }
+}
+
 
 /* Fetch Baseline Config Template */
 async function fetchDefaultConfigTemplate() {
