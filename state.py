@@ -89,22 +89,15 @@ def save_instances_to_disk():
         for user, instances in manager.mt_instances.items():
             for uid, inst in instances.items():
                 data_to_save[uid] = {
-                    "id": uid,
                     "user": user,
-                    "account_id": inst.get("config", {}).get("common", {}).get("login") or uid.split(".")[-1],
                     "name": inst.get("name") or f"{user}_{uid.split('.')[-1]}",
-                    "path": inst.get("path"),
-                    "server": inst.get("config", {}).get("common", {}).get("server", ""),
-                    "login": inst.get("config", {}).get("common", {}).get("login", ""),
-                    "status": "Running" if inst.get("running") else "Stopped",
                     "running": bool(inst.get("running")),
                     "pid": inst.get("pid"),
                     "balance": inst.get("balance", "-"),
                     "profit": inst.get("profit", "-"),
                     "equity": inst.get("equity", "-"),
                     "margin": inst.get("margin", "-"),
-                    "config": inst.get("config", {}),
-                    "servers_dat_present": bool(inst.get("config", {}).get("common", {}).get("servers_dat"))
+                    "config": inst.get("config", {})
                 }
 
         if INSTANCES_FILE.exists():
