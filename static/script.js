@@ -176,7 +176,6 @@ function renderTerminals(terminals) {
 
     terminals.forEach(mt => {
         const isRunning = mt.status === 'Running';
-        const hasDat = mt.servers_dat_present;
 
         const cardHtml = `
             <div class="terminal-card ${isRunning ? 'card-running' : 'card-stopped'}" id="card-${mt.id}">
@@ -197,7 +196,6 @@ function renderTerminals(terminals) {
                         <div class="card-id-strip">
                             <span class="id-pill" title="UID Terminale"><i class="fa-solid fa-fingerprint"></i> ${mt.id}</span>
                             <span class="broker-pill" title="Server / Broker"><i class="fa-solid fa-server"></i> ${escapeHtml(mt.server || 'Standard')}</span>
-                            ${hasDat ? '<span class="chip-dat" title="File servers.dat personalizzato caricato"><i class="fa-solid fa-file-shield"></i> servers.dat</span>' : ''}
                         </div>
                     </div>
 
@@ -248,7 +246,6 @@ function renderTerminals(terminals) {
                 <div class="card-footer-bar">
                     <div class="card-footer-specs">
                         <span class="spec-tag"><i class="fa-solid fa-hashtag"></i> Conto: <strong>${mt.account_id || mt.login}</strong></span>
-                        ${mt.pid ? `<span class="spec-tag"><i class="fa-solid fa-microchip"></i> PID: <strong>${mt.pid}</strong></span>` : ''}
                     </div>
                     <div class="card-footer-tools">
                         <button class="tool-btn tool-telemetry" title="Dettagli e Telemetria (Posizioni, Storico, Candele, Log)" onclick="openTelemetryModal('${mt.id}', '${escapeHtml(mt.name)}')">
