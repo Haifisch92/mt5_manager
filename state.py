@@ -161,14 +161,26 @@ def sanitize_config(config_data: dict) -> dict:
 
 
 def sanitize_all_instances() -> dict:
-    """Return dictionary of all instances with passwords wiped out."""
+    """Return dictionary of all instances with passwords wiped out and without unpickleable objects."""
     sanitized = {}
-    for user, instances in manager.mt_instances.items():
-        for uid, inst in instances.items():
-            inst_copy = copy.deepcopy(inst)
-            if "name" not in inst_copy:
-                inst_copy["name"] = f"{user}_{uid.split('.')[-1]}"
-            if "config" in inst_copy:
-                inst_copy["config"] = sanitize_config(inst_copy["config"])
-            sanitized[uid] = inst_copy
+    for user, instances in list(manager.mt_instances.items()):
+        if not isinstance(instances, dict):
+            continue
+        for uid, inst in list(instances.items()):
+            sanitized[uid] = {
+                "id": uid,
+                "user": user,
+                "account_id": inst.get("config", {}).get("common", {}).get("login") or uid.split(".")[-1],
+                "name": inst.get("name") or f"{user}_{uid.split('.')[-1]}",
+                "server": inst.get("config", {}).get("common", {}).get("server", ""),
+                "running": bool(inst.get("running")),
+                "status": "Running" if inst.get("running") else "Stopped",
+                "pid": inst.get("pid"),
+                "balance": inst.get("balance", "-"),
+                "profit": inst.get("profit", "-"),
+                "equity": inst.get("equity", "-"),
+                "margin": inst.get("margin", "-"),
+                "config": sanitize_config(inst.get("config", {}))
+            }
     return sanitized
+
