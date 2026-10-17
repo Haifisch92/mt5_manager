@@ -61,26 +61,37 @@ async def create_terminal(data: MTCreateSchema):
 
         if data.config:
             cfg = copy.deepcopy(data.config)
-            if "common" in cfg:
-                if not cfg["common"].get("login"):
-                    cfg["common"]["login"] = account_id
-                if data.server_name and not cfg["common"].get("server"):
-                    cfg["common"]["server"] = data.server_name
-                if data.password and not cfg["common"].get("password"):
-                    cfg["common"]["password"] = data.password
-                if data.servers_dat and not cfg["common"].get("servers_dat"):
-                    cfg["common"]["servers_dat"] = data.servers_dat
-            manager.set_config(user, account_id, cfg)
-        elif data.password or data.server_name:
-            cfg = {
-                "common": {
-                    "login": account_id,
-                    "password": data.password or "",
-                    "server": data.server_name or "",
-                    "servers_dat": data.servers_dat or ""
-                }
+        else:
+            if CONFIG_TEMPLATE_FILE.exists():
+                try:
+                    with open(CONFIG_TEMPLATE_FILE, "r", encoding="utf-8") as f:
+                        cfg = json.load(f)
+                except Exception:
+                    cfg = {}
+            else:
+                cfg = {}
+
+        if "common" not in cfg:
+            cfg["common"] = {}
+        if not cfg["common"].get("login"):
+            cfg["common"]["login"] = account_id
+        if data.server_name:
+            cfg["common"]["server"] = data.server_name
+        if data.password:
+            cfg["common"]["password"] = data.password
+        if data.servers_dat:
+            cfg["common"]["servers_dat"] = data.servers_dat
+
+        if "expert" not in cfg:
+            cfg["expert"] = {
+                "allow_live_trading": "1",
+                "allow_dll": "0",
+                "enabled": "1"
             }
-            manager.set_config(user, account_id, cfg)
+        if "profile" not in cfg:
+            cfg["profile"] = {"charts": []}
+
+        manager.set_config(user, account_id, cfg)
 
         unique_id = f"{user}.{account_id}"
         term_name = data.name.strip() if data.name and data.name.strip() else f"{user}_{account_id}"

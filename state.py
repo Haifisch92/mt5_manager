@@ -267,10 +267,21 @@ def load_instances_from_disk():
             if user not in manager.mt_instances:
                 manager.mt_instances[user] = {}
 
+            cfg = inst.get("config", {})
+            if cfg and "common" in cfg:
+                if "expert" not in cfg:
+                    cfg["expert"] = {
+                        "allow_live_trading": "1",
+                        "allow_dll": "0",
+                        "enabled": "1"
+                    }
+                if "profile" not in cfg:
+                    cfg["profile"] = {"charts": []}
+
             manager.mt_instances[user][uid] = {
                 "name": inst.get("name") or f"{user}_{uid.split('.')[-1]}",
                 "path": inst.get("path") or manager.terminal_dst,
-                "config": inst.get("config", {}),
+                "config": cfg,
                 "csv_data": inst.get("csv_data", {}),
                 "logs": {},
                 "history": {},
