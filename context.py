@@ -9,7 +9,7 @@ import logging
 
 class MTcontext:
 	def __init__(self):
-		self._logger = logging.getLogger(f"MTmanager.Default")
+		self._logger = logging.getLogger(f"MTmanager")
 
 	def create_serversdat(self, serversdat_base64 : str, path_dst : str) -> int:
 		"""
@@ -49,7 +49,10 @@ class MTcontext:
 			"Enabled" : data["expert"]["enabled"]
 		}
 
-		with open(f"{mt_path}\\config.ini", "w") as configfile:
+		path = Path(f"{mt_path}/MQL5/Files/config.ini")
+		path.parent.mkdir(parents = True, exist_ok = True)
+
+		with open(path, "w") as configfile:
 			config.write(configfile, space_around_delimiters=False)
 
 	def create_mtprofile(self, mt_path : str, data : dict) -> None:

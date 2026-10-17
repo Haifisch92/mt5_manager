@@ -1,8 +1,8 @@
 {
 	"common" : {
-		"login" : "",
-		"password" : "",
-		"server" : "",
+		"login" : "67209391",
+		"password" : "MT5-manager",
+		"server" : "RoboForex-ECN",
 		"servers_dat": ""
 	},
 	"expert" : {
@@ -15,10 +15,10 @@
 			{
 				"symbol" : "EURUSD",
 				"time_frame" : "D1",
-				"expert_name" : "MACD Sample",
-				"expert_path" : "Experts\\Examples\\MACD\\MACD Sample.ex5",
+				"expert_name" : "startup",
+				"expert_path" : "Experts\\startup.ex5",
 				"expert_mode" : 1,
-				"expert_input" : ["InpLots=0.01","InpTakeProfit=50","InpTrailingStop=30","InpMATrendPeriod=26"],
+				"expert_input" : [],
 				"indicator_name" : "",
 				"indicator_path" : "",
 				"indicator_input" : [],
