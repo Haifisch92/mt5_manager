@@ -96,7 +96,7 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 <!-- Todo -->
 ## TODO
 
-- [ ] il config json da compilazione automatica da problemi , serve ? lo togliamo ?
+- [ ] il config json da compilazione automatica da problemi , serve ? lo togliamo ? Lorenzo: non riesco a riprodurre il problema, da vedere insieme
 - [x] eliminare il config da expert post avvio
 - [ ] controllare errori terminale
 - [ ] se chiudo la mt a mano viene riavviata automaticamente (non deve è la lib mt5 python che la avvia), un worker controlla lo stato dei processi iterando su mt_dict process.returncode is None significa che il processo è attivo altrimenti è chiuso...predisporre la selezione di due opzioni 1 riavvio forzato 2 viene controllato lo stato e la ui viene aggiornata e la mt resta spenta.... nel caso ci sia il riavvio forzato fa la chiamata a mt5 lib per prendere i valori di balance, se invece la mt sta spenta aggiorna la ui il dict mt_instaces, apre tutti i file CSV (path/MQL5/Files/.csv)  e copia il contenuto in mt_instances 
