@@ -12,7 +12,8 @@ from state import (
     save_instances_to_disk,
     sanitize_config,
     logger,
-    CONFIG_TEMPLATE_FILE
+    CONFIG_TEMPLATE_FILE,
+    update_instance_from_csv
 )
 
 router = APIRouter(prefix="/api", tags=["Terminals"])
@@ -155,12 +156,13 @@ async def stop_terminal(terminal_id: str):
         if not inst.get("pid") and not inst.get("process"):
             inst["running"] = False
             inst["pid"] = None
-            save_instances_to_disk()
-            return {"status": "success", "message": f"Terminale {uid} già fermo"}
+        else:
+            await manager.stop_mt(user, acc_id)
 
-        await manager.stop_mt(user, acc_id)
+        # Sempre in fase di stop: apre tutti i file CSV (MQL5/Files/*.csv) e copia il contenuto in mt_instances
+        update_instance_from_csv(user, uid)
         save_instances_to_disk()
-        return {"status": "success", "message": f"Terminale {uid} fermato"}
+        return {"status": "success", "message": f"Terminale {uid} fermato e dati CSV aggiornati"}
     except Exception as e:
         logger.error(f"Errore arresto terminale {terminal_id}: {e}")
         raise HTTPException(status_code=500, detail=f"Errore durante l'arresto: {str(e)}")

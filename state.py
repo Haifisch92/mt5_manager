@@ -150,6 +150,23 @@ def read_terminal_csv_files(terminal_dst: str, unique_id: str) -> dict:
     return result
 
 
+def update_instance_from_csv(user: str, unique_id: str) -> dict:
+    """
+    Read all CSV files from {terminal_dst}/{unique_id}/MQL5/Files/
+    and copy the content and financial metrics into manager.mt_instances[user][unique_id].
+    """
+    if user not in manager.mt_instances or unique_id not in manager.mt_instances[user]:
+        return {}
+    inst = manager.mt_instances[user][unique_id]
+    csv_info = read_terminal_csv_files(manager.terminal_dst, unique_id)
+    if csv_info:
+        inst["csv_data"] = csv_info.get("files", {})
+        for metric in ("balance", "equity", "margin", "profit"):
+            if metric in csv_info and csv_info[metric]:
+                inst[metric] = csv_info[metric]
+    return csv_info
+
+
 # Central MTmanager instance
 manager = MTmanager(
     terminal_src=os.getenv("MT5_TERMINAL_SRC", "C:/Terminal"),
@@ -294,6 +311,8 @@ def load_instances_from_disk():
                 "margin": inst.get("margin", "-"),
                 "profit": inst.get("profit", "-")
             }
+            if not inst.get("running", False):
+                update_instance_from_csv(user, uid)
             count += 1
         logger.info(f"Caricate {count} istanze da {INSTANCES_FILE}")
     except Exception as e:

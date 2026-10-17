@@ -7,6 +7,7 @@ from state import (
     save_instances_to_disk,
     is_pid_alive,
     read_terminal_csv_files,
+    update_instance_from_csv,
     fleet_settings
 )
 
@@ -84,13 +85,7 @@ async def update_worker_loop():
                             inst["process"] = None
                             inst["pid"] = None
 
-                            csv_info = read_terminal_csv_files(manager.terminal_dst, unique_id)
-                            if csv_info:
-                                inst["csv_data"] = csv_info.get("files", {})
-                                for metric in ("balance", "equity", "margin", "profit"):
-                                    if metric in csv_info and csv_info[metric]:
-                                        inst[metric] = csv_info[metric]
-
+                            update_instance_from_csv(user, unique_id)
                             save_instances_to_disk()
                     else:
                         active_running_instances.append(unique_id)

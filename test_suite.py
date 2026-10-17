@@ -116,7 +116,7 @@ def test_unit_async():
     assert is_pid_alive(999999) is False, "FAIL: pid 999999 deve risultare non attivo"
     print(" [OK] 8. is_pid_alive rileva correttamente processi attivi e terminati")
 
-    # 9. read_terminal_csv_files
+    # 9. read_terminal_csv_files & update_instance_from_csv
     import tempfile, shutil
     tmpdir = Path(tempfile.mkdtemp())
     csv_dir = tmpdir / "testuser.888" / "MQL5" / "Files"
@@ -127,9 +127,21 @@ def test_unit_async():
         assert parsed.get("balance") == "25000.50", f"FAIL parse balance: {parsed}"
         assert parsed.get("equity") == "25150.00", f"FAIL parse equity: {parsed}"
         assert "account.csv" in parsed.get("files", {}), "FAIL file name in parsed"
+
+        from state import update_instance_from_csv, manager as state_mgr
+        old_dst = state_mgr.terminal_dst
+        state_mgr.terminal_dst = str(tmpdir)
+        state_mgr.mt_instances["testuser"] = {"testuser.888": {"balance": "-", "equity": "-", "running": False}}
+        update_instance_from_csv("testuser", "testuser.888")
+        inst_updated = state_mgr.mt_instances["testuser"]["testuser.888"]
+        assert inst_updated.get("balance") == "25000.50", "FAIL balance from csv"
+        assert inst_updated.get("equity") == "25150.00", "FAIL equity from csv"
+        assert "account.csv" in inst_updated.get("csv_data", {}), "FAIL csv_data in inst"
+        state_mgr.terminal_dst = old_dst
+        state_mgr.mt_instances.pop("testuser", None)
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
-    print(" [OK] 9. read_terminal_csv_files legge ed estrae metriche da CSV")
+    print(" [OK] 9. read_terminal_csv_files e update_instance_from_csv estraggono e copiano metriche in mt_instances")
 
 
 def test_fastapi_endpoints():
