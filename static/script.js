@@ -4,7 +4,7 @@ let defaultJsonTemplate = null;
 document.addEventListener('DOMContentLoaded', () => {
     loadTerminals();
     loadSystemStatus();
-    loadFleetSettings();
+    loadSystemSettings();
     fetchDefaultConfigTemplate();
 
 
@@ -107,7 +107,7 @@ async function loadSystemStatus() {
 }
 
 /* System Settings & Policy */
-async function loadFleetSettings() {
+async function loadSystemSettings() {
     try {
         const res = await fetch('/api/settings');
         if (res.ok) {
@@ -118,7 +118,7 @@ async function loadFleetSettings() {
             }
         }
     } catch (e) {
-        console.warn('Impossibile recuperare impostazioni flotta:', e);
+        console.warn('Impossibile recuperare impostazioni:', e);
     }
 }
 
@@ -630,7 +630,7 @@ async function exportBackup() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `mt5_fleet_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.download = `mt5_backup_${new Date().toISOString().slice(0, 10)}.json`;
         document.body.appendChild(a);
         a.click();
         a.remove();

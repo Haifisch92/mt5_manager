@@ -20,15 +20,15 @@ router = APIRouter(tags=["System & Backup"])
 
 
 @router.get("/api/settings")
-def get_fleet_settings():
-    """Return current fleet configuration including manual_close_policy."""
+def get_system_settings():
+    """Return current system configuration including manual_close_policy."""
     return fleet_settings
 
 
 @router.post("/api/settings")
-def update_fleet_settings(payload: MTSettingsSchema):
+def update_system_settings(payload: MTSettingsSchema):
     """
-    Update fleet configuration.
+    Update system configuration.
     Valid manual_close_policy values: 'keep_stopped', 'auto_restart'.
     """
     policy = payload.manual_close_policy.strip()
@@ -39,7 +39,7 @@ def update_fleet_settings(payload: MTSettingsSchema):
         )
     fleet_settings["manual_close_policy"] = policy
     save_settings()
-    logger.info(f"Fleet policy chiusura manuale aggiornata a: {policy}")
+    logger.info(f"Policy chiusura manuale aggiornata a: {policy}")
     return {
         "status": "success",
         "message": f"Policy chiusura manuale aggiornata a '{policy}'",
@@ -88,7 +88,7 @@ def export_system_status():
 @router.post("/api/backup/restore")
 async def restore_backup(payload: MTRestoreSchema):
     """
-    Restore terminal fleet from sanitized backup by injecting user-provided passwords.
+    Restore terminal instances from sanitized backup by injecting user-provided passwords.
     """
     backup_data = payload.backup
     passwords = payload.passwords

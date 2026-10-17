@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MT5 Fleet Manager</title>
+    <title>MT5 Manager</title>
     <link rel="stylesheet" href="/static/styles.css?v=2.6">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
@@ -29,7 +29,7 @@
                 <i class="fa-brands fa-windows"></i>
                 <span>Licenza VM: <strong id="vmDaysRemaining">Controllo...</strong></span>
             </div>
-            <div class="system-badge fleet-badge" id="fleetStatsBadge" title="Stato terminali">
+            <div class="system-badge terminals-badge" id="terminalsStatsBadge" title="Stato terminali">
                 <i class="fa-solid fa-server"></i>
                 <span>Attivi: <strong id="activeTerminalsCount">0/0</strong></span>
             </div>
@@ -41,7 +41,7 @@
                 <i class="fa-solid fa-download"></i> Backup VM
             </button>
             <a href="/restore" class="btn btn-secondary" style="text-decoration: none;"
-                title="Ripristina flotta da backup con inserimento password">
+                title="Ripristina terminali da backup con inserimento password">
                 <i class="fa-solid fa-upload"></i> Ripristina VM
             </a>
             <button class="btn btn-primary" onclick="openCreateModal()">
@@ -64,13 +64,10 @@
                     <i class="fa-solid fa-power-off policy-icon"></i>
                     <span class="policy-label">Chiusura MT:</span>
                     <select id="selectClosePolicy" class="policy-select" onchange="handlePolicyChange(this.value)">
-                        <option value="keep_stopped">Resta Spenta (Dati CSV)</option>
-                        <option value="auto_restart">Riavvio Forzato</option>
+                        <option value="keep_stopped">Resta spenta</option>
+                        <option value="auto_restart">Riavvio forzato</option>
                     </select>
                 </div>
-                <button class="btn btn-icon-only" onclick="refreshDashboard()" title="Aggiorna stato">
-                    <i class="fa-solid fa-arrows-rotate" id="refreshIcon"></i>
-                </button>
             </div>
 
         </div>
