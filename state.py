@@ -18,8 +18,7 @@ CONFIG_TEMPLATE_FILE = BASE_DIR / "config.json"
 manager = MTmanager(
     terminal_src=os.getenv("MT5_TERMINAL_SRC", "C:/Terminal"),
     terminal_dst=os.getenv("MT5_TERMINAL_DST", "C:/Terminal"),
-    expert_path=os.getenv("MT5_EXPERT_PATH", "C:/TerminalExperts"),
-    indicator_path=os.getenv("MT5_INDICATOR_PATH", "C:/TerminalIndicators")
+    files_path=os.getenv("MT5_FILES_PATH", "C:/TerminalFiles")
 )
 
 # Background Worker State

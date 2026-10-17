@@ -55,11 +55,9 @@ async def create_terminal(data: MTCreateSchema):
     try:
         user = data.user.strip()
         account_id = data.account_id
-        manager.user = user
-        manager.account = account_id
 
         broker = data.server_name.strip() if data.server_name else None
-        await manager.create_mt(broker_name=broker)
+        await manager.create_mt(user, account_id, broker_name=broker)
 
         if data.config:
             cfg = copy.deepcopy(data.config)
@@ -72,7 +70,7 @@ async def create_terminal(data: MTCreateSchema):
                     cfg["common"]["password"] = data.password
                 if data.servers_dat and not cfg["common"].get("servers_dat"):
                     cfg["common"]["servers_dat"] = data.servers_dat
-            manager.set_config(cfg)
+            manager.set_config(user, account_id, cfg)
         elif data.password or data.server_name:
             cfg = {
                 "common": {
@@ -82,7 +80,7 @@ async def create_terminal(data: MTCreateSchema):
                     "servers_dat": data.servers_dat or ""
                 }
             }
-            manager.set_config(cfg)
+            manager.set_config(user, account_id, cfg)
 
         unique_id = f"{user}.{account_id}"
         term_name = data.name.strip() if data.name and data.name.strip() else f"{user}_{account_id}"
@@ -113,9 +111,6 @@ async def start_terminal(terminal_id: str):
         raise HTTPException(status_code=404, detail=f"Terminale '{terminal_id}' non trovato")
 
     try:
-        manager.user = user
-        manager.account = acc_id
-
         # Check if terminal directory and executable exist on disk
         term_dir = Path(f"{manager.terminal_dst}/{uid}")
         exe_file = term_dir / "terminal64.exe"
@@ -123,11 +118,11 @@ async def start_terminal(terminal_id: str):
             logger.info(f"Cartella terminale {uid} non trovata su disco, ricreazione automatica...")
             broker = inst.get("config", {}).get("common", {}).get("server") or inst.get("server")
             existing_config = copy.deepcopy(inst.get("config", {}))
-            await manager.create_mt(broker_name=broker)
+            await manager.create_mt(user, acc_id, broker_name=broker)
             if existing_config:
-                manager.set_config(existing_config)
+                manager.set_config(user, acc_id, existing_config)
 
-        res = await manager.start_mt()
+        res = await manager.start_mt(user, acc_id)
         save_instances_to_disk()
         if res == 0:
             return {"status": "success", "message": f"Terminale {uid} avviato!"}
@@ -146,15 +141,13 @@ async def stop_terminal(terminal_id: str):
         raise HTTPException(status_code=404, detail=f"Terminale '{terminal_id}' non trovato")
 
     try:
-        manager.user = user
-        manager.account = acc_id
         if not inst.get("pid") and not inst.get("process"):
             inst["running"] = False
             inst["pid"] = None
             save_instances_to_disk()
             return {"status": "success", "message": f"Terminale {uid} già fermo"}
 
-        await manager.stop_mt()
+        await manager.stop_mt(user, acc_id)
         save_instances_to_disk()
         return {"status": "success", "message": f"Terminale {uid} fermato"}
     except Exception as e:
@@ -170,9 +163,7 @@ async def delete_terminal(terminal_id: str):
         raise HTTPException(status_code=404, detail=f"Terminale '{terminal_id}' non trovato")
 
     try:
-        manager.user = user
-        manager.account = acc_id
-        await manager.delete_mt()
+        await manager.delete_mt(user, acc_id)
         save_instances_to_disk()
         return {"status": "success", "message": f"Terminale {uid} eliminato"}
     except Exception as e:
@@ -213,9 +204,7 @@ def update_terminal_config(terminal_id: str, payload: MTUpdateConfigSchema):
             if not new_pwd:
                 new_config["common"]["password"] = old_password
 
-        manager.user = user
-        manager.account = acc_id
-        manager.set_config(new_config)
+        manager.set_config(user, acc_id, new_config)
         save_instances_to_disk()
         return {"status": "success", "message": "Configurazione aggiornata con successo!"}
     except Exception as e:

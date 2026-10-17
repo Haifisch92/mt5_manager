@@ -91,19 +91,17 @@ async def restore_backup(payload: MTRestoreSchema):
             config["common"]["password"] = pwd
 
             server = config.get("common", {}).get("server") or inst_data.get("server")
-            manager.user = user
-            manager.account = login
 
             # Recreate MT5 folder if missing
             terminal_folder = Path(f"{manager.terminal_dst}/{user}.{login}")
             if not terminal_folder.exists():
-                await manager.create_mt(broker_name=server)
+                await manager.create_mt(user, login, broker_name=server)
 
-            manager.set_config(config)
+            manager.set_config(user, login, config)
             restored_count += 1
             if auto_start:
                 try:
-                    await manager.start_mt()
+                    await manager.start_mt(user, login)
                     started_count += 1
                 except Exception as e:
                     logger.warning(f"Avviso avvio terminale {key} dopo ripristino: {e}")

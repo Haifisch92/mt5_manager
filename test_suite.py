@@ -36,7 +36,7 @@ def test_unit_async():
     print("=== TEST UNITARI ASYNCIO (manager.py & context.py) ===")
     from manager import MTmanager
 
-    # 0. Verifica coroutine async e firme originali intatte
+    # 0. Verifica coroutine async e firme corrette con user e account_id
     m = MTmanager("C:/Terminal")
     assert inspect.iscoroutinefunction(m.create_mt), "FAIL: create_mt deve essere una coroutine async!"
     assert inspect.iscoroutinefunction(m.start_mt), "FAIL: start_mt deve essere una coroutine async!"
@@ -45,31 +45,32 @@ def test_unit_async():
     assert inspect.iscoroutinefunction(m.copy_contents), "FAIL: copy_contents deve essere una coroutine async!"
     assert inspect.iscoroutinefunction(m.del_contents), "FAIL: del_contents deve essere una coroutine async!"
 
-    # Verifica firme esatte (nessun argomento aggiunto)
-    assert list(inspect.signature(m.create_mt).parameters.keys()) == ["broker_name"], "FAIL: firma create_mt modificata!"
-    assert list(inspect.signature(m.start_mt).parameters.keys()) == [], "FAIL: firma start_mt modificata!"
-    assert list(inspect.signature(m.stop_mt).parameters.keys()) == [], "FAIL: firma stop_mt modificata!"
-    assert list(inspect.signature(m.delete_mt).parameters.keys()) == [], "FAIL: firma delete_mt modificata!"
-    print(" [OK] 0. Metodi manager sono coroutine async e conservano le firme originali")
+    # Verifica firme esatte (user e account_id richiesti)
+    assert list(inspect.signature(m.create_mt).parameters.keys()) == ["user", "account_id", "broker_name"], "FAIL: firma create_mt non corretta!"
+    assert list(inspect.signature(m.start_mt).parameters.keys()) == ["user", "account_id"], "FAIL: firma start_mt non corretta!"
+    assert list(inspect.signature(m.stop_mt).parameters.keys()) == ["user", "account_id"], "FAIL: firma stop_mt non corretta!"
+    assert list(inspect.signature(m.delete_mt).parameters.keys()) == ["user", "account_id"], "FAIL: firma delete_mt non corretta!"
+    assert list(inspect.signature(m.set_config).parameters.keys()) == ["user", "account_id", "config_data"], "FAIL: firma set_config non corretta!"
+    print(" [OK] 0. Metodi manager sono coroutine async e ricevono user e account_id")
 
-    # 1. user.setter
-    m.user = "unit_user"
-    m.mt_instances["unit_user"]["unit_user.100"] = {"running": False}
-    m.user = "unit_user"
-    assert "unit_user.100" in m.mt_instances["unit_user"], "FAIL: user.setter ha azzerato le istanze!"
-    print(" [OK] 1. user.setter preserva le istanze")
+    # 1. set_config inizializza mt_instances correttamente
+    m.set_config("unit_user", 100, {"common": {"login": 100}})
+    assert "unit_user" in m.mt_instances, "FAIL: user non presente in mt_instances!"
+    assert "unit_user.100" in m.mt_instances["unit_user"], "FAIL: unique_id non presente in mt_instances!"
+    print(" [OK] 1. set_config popola mt_instances per utente e conto")
 
     # 2. stop_mt con PID None e process None
-    m.account = 100
-    m.mt_instances["unit_user"]["unit_user.100"] = {"pid": None, "process": None, "running": True}
-    res = asyncio.run(m.stop_mt())
+    m.mt_instances["unit_user"]["unit_user.100"]["running"] = True
+    m.mt_instances["unit_user"]["unit_user.100"]["pid"] = None
+    m.mt_instances["unit_user"]["unit_user.100"]["process"] = None
+    res = asyncio.run(m.stop_mt("unit_user", 100))
     assert res == 0, f"FAIL: stop_mt con PID None ha ritornato {res}"
     assert m.mt_instances["unit_user"]["unit_user.100"]["running"] is False, "FAIL: running non e False"
     print(" [OK] 2. stop_mt gestisce PID None senza crashare")
 
     # 3. delete_mt isolato (cancella solo il singolo conto)
-    m.mt_instances["unit_user"]["unit_user.200"] = {"running": False}
-    res_del = asyncio.run(m.delete_mt())  # cancella 100
+    m.mt_instances["unit_user"]["unit_user.200"] = {"running": False, "pid": None, "process": None}
+    res_del = asyncio.run(m.delete_mt("unit_user", 100))  # cancella 100
     assert "unit_user.200" in m.mt_instances["unit_user"], "FAIL: delete_mt ha cancellato l'intero utente!"
     assert "unit_user.100" not in m.mt_instances["unit_user"], "FAIL: unique_id non eliminato"
     print(" [OK] 3. delete_mt cancella solo la singola istanza")
@@ -89,35 +90,21 @@ def test_unit_async():
     assert "path" in sig.parameters, "FAIL: mt_accountinfo non accetta 'path'"
     print(" [OK] 6. Metodi context accettano parametro path")
 
-    # 7. Isolamento concorrenza async tramite ContextVar (senza toccare le firme)
+    # 7. Esecuzione concorrente con parametri espliciti user e account_id
     async def task_a():
-        m.user = "userA"
-        m.account = 111
-        await asyncio.sleep(0.05)
-        return m.user, m.account
+        m.set_config("userA", 111, {"common": {"login": 111}})
+        return "userA.111" in m.mt_instances.get("userA", {})
 
     async def task_b():
-        m.user = "userB"
-        m.account = 222
-        await asyncio.sleep(0.05)
-        return m.user, m.account
+        m.set_config("userB", 222, {"common": {"login": 222}})
+        return "userB.222" in m.mt_instances.get("userB", {})
 
     async def run_concurrent():
         res_a, res_b = await asyncio.gather(task_a(), task_b())
-        assert res_a == ("userA", 111), f"FAIL: task_a contaminato {res_a}"
-        assert res_b == ("userB", 222), f"FAIL: task_b contaminato {res_b}"
+        assert res_a is True and res_b is True, f"FAIL: concorrenza fallita ({res_a}, {res_b})"
 
     asyncio.run(run_concurrent())
-    print(" [OK] 7. Isolamento di contesto tra task async paralleli garantito")
-
-    # 8. Chiamata corretta senza argomenti extra (stile manager.user = ...; manager.account = ...)
-    async def run_call_style():
-        m.user = "style_user"
-        m.account = 999
-        assert m.user == "style_user"
-        assert m.account == 999
-    asyncio.run(run_call_style())
-    print(" [OK] 8. Pattern d'uso manager.user / manager.account verificato")
+    print(" [OK] 7. Concorrenza senza race condition con user e account_id espliciti")
 
 
 def test_fastapi_endpoints():
