@@ -108,6 +108,10 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 > Lorenzo: da chiarire cosa significa questo
 - [ ] criptare le password della mt ??? (manager.py)
 - [x] update del manager per evitare concurrency delle variabili user e account
+- [ ] get_terminal_positions e get_terminal_history richiamano il manager mentre get_terminal_logs no è da rivedere e rivedere pure la funzione log del manager che chiama inutilmente la lib python metatrader.... la funzione get_terminal_candles è da rivedere si aspetta delle candele che non arriveranno mai è cmq utile info di stato poichè mostra gli expert e gli indicatori attaccati ai grafici, quindi rinominare i nomi e togliere logiche che non servono (telemetry.py / context.py)
+- [ ] dove si imposta il sottotitolo nella home page ? cmq è TraderHub
+- [ ] perche nell instances.json sono rimasti i valori di balance ecc servono all app per avviarsi ?
+- [ ] mt_instances path viene usato da fast api ? altrimenti si puo rimuovere
 
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

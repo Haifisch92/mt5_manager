@@ -73,7 +73,8 @@ def is_pid_alive(pid: int | None) -> bool:
         except (OSError, ValueError):
             return False
 
-
+#fatta implementazione automatica in start e stop mt
+#cmq richiamabile con manager.getcsv_expertdata()
 def read_terminal_csv_files(terminal_dst: str, unique_id: str) -> dict:
     """
     Read all CSV files from {terminal_dst}/{unique_id}/MQL5/Files/.
@@ -149,7 +150,8 @@ def read_terminal_csv_files(terminal_dst: str, unique_id: str) -> dict:
     result.update(extracted_metrics)
     return result
 
-
+#fatta implementazione automatica in start e stop mt
+#cmq richiamabile con manager.createcsv_expertdata()
 def update_instance_from_csv(user: str, unique_id: str) -> dict:
     """
     Read all CSV files from {terminal_dst}/{unique_id}/MQL5/Files/
@@ -235,7 +237,7 @@ def find_terminal(terminal_id: str):
 
     return None, None, None, None
 
-
+# sostituita in mtcontext manager.save_instances()
 def save_instances_to_disk():
     """Save manager.mt_instances dictionary to instances.json for persistence."""
     try:
@@ -268,7 +270,7 @@ def save_instances_to_disk():
     except Exception as e:
         logger.error(f"Errore salvataggio {INSTANCES_FILE}: {e}")
 
-
+#sostituita in mtcontext manager.load_instamces(mt_instances)
 def load_instances_from_disk():
     """Load instances from instances.json into manager.mt_instances on startup."""
     if not INSTANCES_FILE.exists():
@@ -318,7 +320,7 @@ def load_instances_from_disk():
     except Exception as e:
         logger.error(f"Errore caricamento {INSTANCES_FILE}: {e}")
 
-
+#questa serve ???
 def sanitize_config(config_data: dict) -> dict:
     """Return deep copy of config with common.password removed/empty."""
     if not isinstance(config_data, dict):
@@ -328,7 +330,7 @@ def sanitize_config(config_data: dict) -> dict:
         clean["common"]["password"] = ""
     return clean
 
-
+#sostituita in mtcontext manager.sanitized_instances()
 def sanitize_all_instances() -> dict:
     """Return dictionary of all instances with passwords wiped out and without unpickleable objects."""
     sanitized = {}

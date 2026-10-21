@@ -6,7 +6,7 @@ from pathlib import Path
 import json
 import base64
 import time
-from context import MTcontext
+from mtcontext import MTcontext
 
 
 class MTmanager(MTcontext):
@@ -45,8 +45,10 @@ class MTmanager(MTcontext):
 
 		if not unique_id in self.mt_instances[user]:
 			self.mt_instances[user][unique_id] = {
+				"name" : "",
 				"path": self.terminal_dst,
 				"config": {},
+				"expert_csvdata": {},
 				"logs": {},
 				"history": {},
 				"positions": {},
@@ -82,8 +84,10 @@ class MTmanager(MTcontext):
 			self._logger.error(f"account: {unique_id} already exist in mt_instances, overwrite it")
 
 		self.mt_instances[user][unique_id] = {
+				"name" : "",
 		        "path": self.terminal_dst,
 		        "config": {}, 
+		        "expert_csvdata": {},
 		        "logs" : {},
 		        "history" : {},
 		        "positions" : {}, 
@@ -92,7 +96,8 @@ class MTmanager(MTcontext):
 		        "pid": None,
 		        "balance": "-",
 		        "equity": "-",
-		        "margin": "-"	
+		        "margin": "-",
+		        "profit": "-"	
 			}
 
 		self._logger.info(f"metatrader {unique_id} setup in progress...")
@@ -147,6 +152,10 @@ class MTmanager(MTcontext):
 			if servers_dat != "":
 				self.create_serversdat(servers_dat, f"{terminalpath}/Config")
 
+		# create csv file expert data from array
+		datatict = self.mt_instances[user][unique_id]["expert_csvdata"]
+		manager.createcsv_expertdata(terminalpath, datatict)
+
 		self._logger.info(f"start metatrader {unique_id}")
 
 		mt_path = Path(terminalpath) / "terminal64.exe"
@@ -189,8 +198,8 @@ class MTmanager(MTcontext):
 			return 0
 
 		instance = self.mt_instances[user][unique_id]
-		pid_mt = instance["pid"]
-		process = instance["process"]
+		pid_mt = instance.get("pid")
+		process = instance.get("process")
 
 		# Se il processo è attivo come subprocess asyncio
 		if process and process.returncode is None:
@@ -218,7 +227,13 @@ class MTmanager(MTcontext):
 		instance["process"] = None
 		instance["pid"] = None
 		instance["running"] = False
+
 		self._logger.info(f"Terminale {unique_id} fermato")
+
+		# retrive expert data from csv
+		terminalpath = f"{self.terminal_dst}/{unique_id}"
+		datatict = self.mt_instances[user][unique_id]["expert_csvdata"]
+		manager.getcsv_expertdata(terminalpath, datatict)
 
 		return 0
 
@@ -297,13 +312,16 @@ if __name__ == "__main__":
 		manager = MTmanager(terminal_src="C:/Terminal", files_path="C:/TerminalFiles")
 		user = "gabriel"
 		account = 67209391
-		await manager.create_mt(user, account)
+
+		#await manager.create_mt(user, account)
 		manager.set_config(user, account, jsondata)
 
-		await manager.start_mt(user, account)
-		await asyncio.sleep(15)
+		manager.save_instances()
 
-		await manager.stop_mt(user, account)
-		await asyncio.sleep(15)
+		#await manager.start_mt(user, account)
+		#await asyncio.sleep(15)
+
+		#await manager.stop_mt(user, account)
+		#await asyncio.sleep(15)
 
 	asyncio.run(main())

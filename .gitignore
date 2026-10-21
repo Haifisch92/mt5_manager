@@ -3,3 +3,4 @@ uv.lock
 __pycache__/
 manager.log
 instances.json
+settings.json
