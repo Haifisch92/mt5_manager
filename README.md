@@ -49,6 +49,14 @@ An all-in-one REST gateway designed to streamline MT5 fleet deployment and centr
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 
+<!-- Windows iso -->
+## Create windows iso 
+- Una iso windows autoinstallante deve avere tutti quei processi di definizione partizionamento tipo di installazione, configurazione user e password, configurazione rete ecc ecc. in un file xml chiamato autonatted.xml questo file può essere generato attraverso un tool ufficiale windows chiamato:  Windows System Image Manager.
+- La iso deve essere aperta come file (basta inserire la chiavetta con la iso e windows dovrebbe automaticamente mostrare i file in esso contenuti) alla radice della cartella dell installazione di windows va copiato il file autonatted.xml generato prima, dentro la cartella sources creare una cartella chiamata $OEM$ nella quale bisogna creare un ulteriore cartella chiamata $1 , tutti i file presenti qua dentro verrano poi copiati dentro C:\ a installazione completata, compresi eventuali script di post install
+- Creare la iso con ImgBurn (scaricabile gratuitamente dal web), selezionare create iso from folder, selezionare la sorgente della cartella e la destinazione dove verrà creata la iso... nel riquadro di destra selezionare Advanced > Bootable Disk attivare la spunta make image bootable , in boot image selezionare efisys.bin [/efi/.. EFI] etfsboot.com [/boot/.. Legacy] a seconda del tipo di partizionamento del disco e se il settore del boot loader è efi o legacy
+
+
+
 
 ### Built With
 
