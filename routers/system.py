@@ -9,9 +9,6 @@ from state import (
     manager,
     logger,
     worker_state,
-    get_cached_vm_dayleft,
-    sanitize_all_instances,
-    save_instances_to_disk,
     fleet_settings,
     save_settings
 )
@@ -53,7 +50,7 @@ def get_system_status():
     """
     Return VM license status, terminals summary and sanitized instances list.
     """
-    days = get_cached_vm_dayleft()
+    days = 10 #get_cached_vm_dayleft()
     running_count = sum(
         1 for u in manager.mt_instances.values() for inst in u.values() if inst.get("running")
     )
@@ -63,7 +60,6 @@ def get_system_status():
         "vm_dayleft": days,
         "running_terminals": running_count,
         "total_terminals": total_count,
-        "terminals": sanitize_all_instances()
     }
 
 
@@ -73,14 +69,9 @@ def export_system_status():
     Export sanitized snapshot of all terminal configurations
     ready for VM rebuild without sensitive cleartext passwords.
     """
-    days = get_cached_vm_dayleft()
-    sanitized_instances = sanitize_all_instances()
+    sanitized_instances = {} # dal manager si chiama manager.sanitized_istances()
 
     return {
-        "version": "2.0",
-        "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "vm_dayleft": days,
-        "total_instances": len(sanitized_instances),
         "instances": sanitized_instances
     }
 

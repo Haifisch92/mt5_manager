@@ -120,6 +120,12 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 - [ ] dove si imposta il sottotitolo nella home page ? cmq è TraderHub
 - [ ] perche nell instances.json sono rimasti i valori di balance ecc servono all app per avviarsi ?
 - [ ] mt_instances path viene usato da fast api ? altrimenti si puo rimuovere
+- [ ] serve predisposizione uid lato frontend o basta eventualmente editare i routers per modifiche ?
+- [ ] fare load instances da main.py lifespan 
+- [ ] spostare tutto il state.py in worker.py e rinominarlo utility.py
+- [ ] gestione placehoder vm day left e sanitized_instances (/api/status/export)
+- [ ] rimuovere config json e setting json e test suite
+
 
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

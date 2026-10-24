@@ -265,33 +265,6 @@ class MTcontext:
 		
 			chart_name.append(file_name)
 
-	def vm_dayleft(self) -> int:
-		days_remaining = -1
-
-		ps_command = """
-			Get-CimInstance SoftwareLicensingProduct | 
-			Where-Object { $_.PartialProductKey -and $_.Name -like "*Windows*" } | 
-			Select-Object Name, LicenseStatus, GracePeriodRemaining | 
-			ConvertTo-Json
-			"""
-		try:
-			result = subprocess.run(
-				["powershell", "-Command", ps_command],
-				capture_output=True,
-				text=True,
-				check=False,
-			)
-
-			if result.stdout.strip():
-				data = json.loads(result.stdout)
-				if isinstance(data, list):
-					data = data[0] if data else {}
-				minutes_remaining = data.get("GracePeriodRemaining", 0)
-				days_remaining = minutes_remaining // 1440  # 1440 minuti in un giorno
-		except Exception as e:
-			self._logger.warning(f"Errore recupero vm_dayleft: {e}")
-		
-		return days_remaining
 
 	def mt_accountinfo(self, login, password, server, path: str | None = None) -> dict:
 		info = {}

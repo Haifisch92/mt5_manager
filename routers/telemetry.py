@@ -2,10 +2,38 @@ import asyncio
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
-from state import manager, find_terminal, logger
+from state import manager,  logger
 
 router = APIRouter(prefix="/api/terminals", tags=["Telemetry"])
 
+def find_terminal(terminal_id: str):
+    """
+    Find terminal by unique_id (e.g. 'lorenzo.123') or numeric account_id (e.g. 123).
+    Returns (user, account_id, unique_id, instance_dict) or (None, None, None, None).
+    """
+    term_str = str(terminal_id).strip()
+
+    if "." in term_str:
+        user, acc_str = term_str.split(".", 1)
+        if user in manager.mt_instances and term_str in manager.mt_instances[user]:
+            try:
+                acc_id = int(acc_str)
+            except ValueError:
+                acc_id = acc_str
+            return user, acc_id, term_str, manager.mt_instances[user][term_str]
+
+    # Search across all users by account_id or unique_id
+    for u, instances in manager.mt_instances.items():
+        for uid, inst in instances.items():
+            if uid == term_str or str(uid.split(".")[-1]) == term_str:
+                acc_id = uid.split(".")[-1]
+                try:
+                    acc_id = int(acc_id)
+                except ValueError:
+                    pass
+                return u, acc_id, uid, inst
+
+    return None, None, None, None
 
 @router.get("/{terminal_id}/history")
 async def get_terminal_history(terminal_id: str):

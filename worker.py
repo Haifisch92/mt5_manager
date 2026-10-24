@@ -1,16 +1,68 @@
 import asyncio
 import time
+import os
 from state import (
     logger,
     worker_state,
     manager,
-    save_instances_to_disk,
-    is_pid_alive,
-    read_terminal_csv_files,
-    update_instance_from_csv,
+
     fleet_settings
 )
 
+def is_pid_alive(pid: int | None) -> bool:
+    """Check if process with given PID is still active in OS kernel."""
+    if not pid:
+        return False
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            kernel32 = ctypes.windll.kernel32
+            # 0x1000 = PROCESS_QUERY_LIMITED_INFORMATION
+            handle = kernel32.OpenProcess(0x1000, False, int(pid))
+            if not handle:
+                return False
+            exit_code = wintypes.DWORD()
+            res = kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+            kernel32.CloseHandle(handle)
+            # 259 = STILL_ACTIVE
+            return bool(res and exit_code.value == 259)
+        except Exception:
+            return False
+    else:
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except (OSError, ValueError):
+            return False
+
+def vm_dayleft(self) -> int:
+    days_remaining = -1
+
+    ps_command = """
+            Get-CimInstance SoftwareLicensingProduct | 
+            Where-Object { $_.PartialProductKey -and $_.Name -like "*Windows*" } | 
+            Select-Object Name, LicenseStatus, GracePeriodRemaining | 
+            ConvertTo-Json
+            """
+    try:
+        result = subprocess.run(
+                ["powershell", "-Command", ps_command],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        if result.stdout.strip():
+            data = json.loads(result.stdout)
+            if isinstance(data, list):
+                data = data[0] if data else {}
+            minutes_remaining = data.get("GracePeriodRemaining", 0)
+            days_remaining = minutes_remaining // 1440  # 1440 minuti in un giorno
+    except Exception as e:
+        self._logger.warning(f"Errore recupero vm_dayleft: {e}")
+        
+    return days_remaining
 
 async def update_worker_loop():
     """
@@ -75,7 +127,6 @@ async def update_worker_loop():
                             start_res = await manager.start_mt(user, acc_id)
                             if start_res == 0 and inst.get("running"):
                                 active_running_instances.append(unique_id)
-                            save_instances_to_disk()
                         else:
                             logger.info(
                                 f"[Worker] Rilevata chiusura manuale per {unique_id}. "
@@ -85,15 +136,12 @@ async def update_worker_loop():
                             inst["process"] = None
                             inst["pid"] = None
 
-                            update_instance_from_csv(user, unique_id)
-                            save_instances_to_disk()
                     else:
                         active_running_instances.append(unique_id)
 
             # Step 2: Call update_instances ONLY if there are genuinely running terminals
             if active_running_instances:
                 await asyncio.to_thread(manager.update_instances)
-                save_instances_to_disk()
 
             worker_state["run_count"] += 1
             worker_state["last_run"] = time.strftime("%Y-%m-%d %H:%M:%S")
