@@ -3,11 +3,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from state import (
+from utility import (
     worker_state,
-    logger
+    logger,
+    update_worker_loop
 )
-from worker import update_worker_loop
+
 from routers import pages, terminals, telemetry, system
 
 

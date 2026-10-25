@@ -6,12 +6,38 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
 from schemas import MTCreateSchema, MTUpdateConfigSchema, MTRenameSchema
-from state import (
+from utility import (
     manager,
     logger,
     CONFIG_TEMPLATE_FILE,
+    find_terminal
 
 )
+
+template = {
+    "common" : {
+        "login" : "67209391",
+        "password" : "MT5-manager",
+        "server" : "RoboForex-ECN",
+        "servers_dat": ""
+    },
+    "expert" : {
+        "allow_live_trading" : "1",
+        "allow_dll" : "0",
+        "enabled" : "1"
+    },
+    "profile" : {
+        "charts" : [
+            {
+                "symbol" : "EURUSD",
+                "time_frame" : "D1",
+                "expert_name" : "startup",
+                "expert_path" : "Experts\\startup.ex5",
+                "expert_mode" : 1
+            }   
+        ]
+    }
+}
 
 router = APIRouter(prefix="/api", tags=["Terminals"])
 
@@ -260,56 +286,4 @@ def get_config_template():
     }
 
 
-template = {
-    "common" : {
-        "login" : "67209391",
-        "password" : "MT5-manager",
-        "server" : "RoboForex-ECN",
-        "servers_dat": ""
-    },
-    "expert" : {
-        "allow_live_trading" : "1",
-        "allow_dll" : "0",
-        "enabled" : "1"
-    },
-    "profile" : {
-        "charts" : [
-            {
-                "symbol" : "EURUSD",
-                "time_frame" : "D1",
-                "expert_name" : "startup",
-                "expert_path" : "Experts\\startup.ex5",
-                "expert_mode" : 1
-            }   
-        ]
-    }
-}
 
-def find_terminal(terminal_id: str):
-    """
-    Find terminal by unique_id (e.g. 'lorenzo.123') or numeric account_id (e.g. 123).
-    Returns (user, account_id, unique_id, instance_dict) or (None, None, None, None).
-    """
-    term_str = str(terminal_id).strip()
-
-    if "." in term_str:
-        user, acc_str = term_str.split(".", 1)
-        if user in manager.mt_instances and term_str in manager.mt_instances[user]:
-            try:
-                acc_id = int(acc_str)
-            except ValueError:
-                acc_id = acc_str
-            return user, acc_id, term_str, manager.mt_instances[user][term_str]
-
-    # Search across all users by account_id or unique_id
-    for u, instances in manager.mt_instances.items():
-        for uid, inst in instances.items():
-            if uid == term_str or str(uid.split(".")[-1]) == term_str:
-                acc_id = uid.split(".")[-1]
-                try:
-                    acc_id = int(acc_id)
-                except ValueError:
-                    pass
-                return u, acc_id, uid, inst
-
-    return None, None, None, None
