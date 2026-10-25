@@ -9,8 +9,8 @@ from utility import (
     manager,
     logger,
     worker_state,
-    fleet_settings,
-    save_settings
+    get_cached_vm_dayleft,
+    fleet_settings
 )
 
 router = APIRouter(tags=["System & Backup"])
@@ -35,7 +35,6 @@ def update_system_settings(payload: MTSettingsSchema):
             detail="Valore policy non valido. Usare 'keep_stopped' oppure 'auto_restart'"
         )
     fleet_settings["manual_close_policy"] = policy
-    save_settings()
     logger.info(f"Policy chiusura manuale aggiornata a: {policy}")
     return {
         "status": "success",
@@ -50,7 +49,7 @@ def get_system_status():
     """
     Return VM license status, terminals summary and sanitized instances list.
     """
-    days = 10 #get_cached_vm_dayleft()
+    days = get_cached_vm_dayleft()
     running_count = sum(
         1 for u in manager.mt_instances.values() for inst in u.values() if inst.get("running")
     )

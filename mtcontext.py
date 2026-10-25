@@ -67,45 +67,6 @@ class MTcontext:
 
 		return data
 
-	def save_instances(self):
-		"""
-		Save mt_instances dictionary to file for persistence.
-		"""
-		filename = "instances.json"
-		data = self.sanitized_instances()
-
-		with open(filename, "w", encoding="utf-8") as file:
-			json.dump(data, file, indent=4)
-		
-		self._logger.info(f"salvate istanze su {filename}")
-
-		return
-
-	def load_instances(self, mt_instances: dict):
-		"""
-		Load mt_instances from json file.
-		"""
-		filename = "instances.json"
-
-		with open(filename, "r") as file:
-			jsondata = json.load(file)
-
-		self._logger.info("start load instance in memory from file")
-
-		for user, instances in jsondata.items():
-			if user not in mt_instances:
-				mt_instances[user] = {}
-
-			for instance_uid, instance in instances.items():
-				if instance_uid not in mt_instances[user]:
-					mt_instances[user][instance_uid] = instances
-				else:
-					self._logger.info(f"instanza {instance_uid} relativa all user {user}, gia presente in memoria non la sovvrascrivo")
-
-		self._logger.info("finisch to load instances on memory")
-
-		return
-
 
 	def create_serversdat(self, serversdat_base64 : str, path_dst : str) -> int:
 		"""

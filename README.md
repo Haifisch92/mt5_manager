@@ -125,6 +125,8 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 - [ ] spostare tutto il state.py in worker.py e rinominarlo utility.py
 - [ ] gestione placehoder vm day left e sanitized_instances (/api/status/export)
 - [ ] rimuovere config json e setting json e test suite
+- [ ] card terminali se edito il nome dice errore di rete durante il salvataggio del nome
+- [ ] update_worker_loop cerca nell mt_instances la policy di chiusura (ma non deve esserci li dentro) dare controllata che non venga scritto li dentro
 
 
 

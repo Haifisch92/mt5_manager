@@ -6,7 +6,8 @@ from fastapi.staticfiles import StaticFiles
 from utility import (
     worker_state,
     logger,
-    update_worker_loop
+    update_worker_loop,
+    manager
 )
 
 from routers import pages, terminals, telemetry, system
@@ -15,9 +16,10 @@ from routers import pages, terminals, telemetry, system
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan context manager to handle startup and shutdown tasks."""
-    #load_instances_from_disk()
+    manager.load_instances()
     worker_task = asyncio.create_task(update_worker_loop())
     yield
+
     worker_state["is_running"] = False
     worker_task.cancel()
     try:
@@ -25,7 +27,7 @@ async def lifespan(app: FastAPI):
     except asyncio.CancelledError:
         pass
 
-    #da manager chiamare il save instance to disk
+    manager.save_instances()
     logger.info("Applicazione MT5 Manager arrestata.")
 
 

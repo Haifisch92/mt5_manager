@@ -303,6 +303,44 @@ class MTmanager(MTcontext):
 					self.mt_instances[user][unique_id]["margin"] = mt_info.get("margin", "-")
 					self.mt_instances[user][unique_id]["profit"] = mt_info.get("profit", "-")
 
+	def save_instances(self):
+		"""
+		Save mt_instances dictionary to file for persistence.
+		"""
+		filename = "instances.json"
+		data = self.sanitized_instances()
+
+		with open(filename, "w", encoding="utf-8") as file:
+			json.dump(data, file, indent=4)
+		
+		self._logger.info(f"salvate istanze su {filename}")
+
+		return
+
+	def load_instances(self):
+		"""
+		Load mt_instances from json file.
+		"""
+		filename = "instances.json"
+
+		with open(filename, "r") as file:
+			jsondata = json.load(file)
+
+		self._logger.info("start load instance in memory from file")
+
+		for user, instances in jsondata.items():
+			if user not in self.mt_instances:
+				self.mt_instances[user] = {}
+
+			for instance_uid, instance in instances.items():
+				if instance_uid not in self.mt_instances[user]:
+					self.mt_instances[user][instance_uid] = instances
+				else:
+					self._logger.info(f"instanza {instance_uid} relativa all user {user}, gia presente in memoria non la sovvrascrivo")
+
+		self._logger.info("finisch to load instances on memory")
+
+		return
 
 if __name__ == "__main__":
 	with open("config.json", "r") as file:
@@ -314,9 +352,10 @@ if __name__ == "__main__":
 		account = 67209391
 
 		#await manager.create_mt(user, account)
-		manager.set_config(user, account, jsondata)
+		#manager.set_config(user, account, jsondata)
 
-		manager.save_instances()
+		manager.load_instances()
+		print(manager.mt_instances)
 
 		#await manager.start_mt(user, account)
 		#await asyncio.sleep(15)

@@ -9,33 +9,16 @@ from schemas import MTCreateSchema, MTUpdateConfigSchema, MTRenameSchema
 from utility import (
     manager,
     logger,
-    CONFIG_TEMPLATE_FILE,
     find_terminal
 
 )
 
-template = {
-    "common" : {
-        "login" : "67209391",
-        "password" : "MT5-manager",
-        "server" : "RoboForex-ECN",
-        "servers_dat": ""
-    },
-    "expert" : {
-        "allow_live_trading" : "1",
-        "allow_dll" : "0",
-        "enabled" : "1"
-    },
+CONFIG_TEMPLATE = {
+    "common" : {"login" : "", "password" : "", "server" : "", "servers_dat": ""},
+    "expert" : {"allow_live_trading" : "1", "allow_dll" : "0", "enabled" : "1"},
     "profile" : {
-        "charts" : [
-            {
-                "symbol" : "EURUSD",
-                "time_frame" : "D1",
-                "expert_name" : "startup",
-                "expert_path" : "Experts\\startup.ex5",
-                "expert_mode" : 1
-            }   
-        ]
+        "charts" : [{"symbol" : "EURUSD","time_frame" : "D1","expert_name" : "startup",
+                     "expert_path" : "Experts\\startup.ex5", "expert_mode" : 1}]
     }
 }
 
@@ -85,14 +68,7 @@ async def create_terminal(data: MTCreateSchema):
         if data.config:
             cfg = copy.deepcopy(data.config)
         else:
-            if CONFIG_TEMPLATE_FILE.exists():
-                try:
-                    with open(CONFIG_TEMPLATE_FILE, "r", encoding="utf-8") as f:
-                        cfg = json.load(f)
-                except Exception:
-                    cfg = {}
-            else:
-                cfg = {}
+            cfg = copy.deepcopy(CONFIG_TEMPLATE)
 
         if "common" not in cfg:
             cfg["common"] = {}
@@ -120,8 +96,6 @@ async def create_terminal(data: MTCreateSchema):
         term_name = data.name.strip() if data.name and data.name.strip() else f"{user}_{account_id}"
         if user in manager.mt_instances and unique_id in manager.mt_instances[user]:
             manager.mt_instances[user][unique_id]["name"] = term_name
-
-        save_instances_to_disk()
 
         return {
             "status": "success",
@@ -271,13 +245,6 @@ def rename_terminal(terminal_id: str, payload: MTRenameSchema):
 @router.get("/config-template")
 def get_config_template():
     """Return default config template to pre-populate the UI create form."""
-    if CONFIG_TEMPLATE_FILE.exists():
-        try:
-            with open(CONFIG_TEMPLATE_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            logger.warning(f"Errore lettura {CONFIG_TEMPLATE_FILE}: {e}")
-
     # Fallback template
     return {
         "common": {"login": "", "password": "", "server": "", "servers_dat": ""},
