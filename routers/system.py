@@ -68,7 +68,7 @@ def export_system_status():
     Export sanitized snapshot of all terminal configurations
     ready for VM rebuild without sensitive cleartext passwords.
     """
-    sanitized_instances = {} # dal manager si chiama manager.sanitized_istances()
+    sanitized_instances = manager.sanitized_istances()
 
     return {
         "instances": sanitized_instances
@@ -81,8 +81,65 @@ async def restore_backup(payload: MTRestoreSchema):
     Restore terminal instances from sanitized backup by injecting user-provided passwords.
     """
     backup_data = payload.backup
-    passwords = payload.passwords
-    auto_start = payload.auto_start
+    passwords = payload.passwords # la pssword non serve si può togliere sia qui che da schemas
+    auto_start = payload.auto_start # autostart non serve va in base alle impostazioni del backup
+
+    """
+    POSSIBILE MODIFICA DELLA BACKUP DA METTERE DENTRO UN TRY EXCEPT SE SI VUOLE RESTITUIRE
+    L ERRORE AL FRONT END 
+
+    DUE CICLI UNO DI CONTROLLO VALORI DEL JSON PASSATO TRAMITE API 
+    E UNO DI AVVIO METATRADER 
+    if not isinstance(backup_data, dict) or not backup_data:
+        raise HTTPException(status_code=400, detail="Formato backup non valido o privo di istanze")
+    
+    verified_data = {}
+    restored_count = 0
+    started_count = 0
+    # ciclo di controllo per verificare i dati se accesso 
+    # se sono validi l istanza viene salvata e caricata 
+    for user, instaces in backup_data.items():
+
+        if not user in verified_data:
+            verified_data[user] = {}
+
+        for instance_uid, instance in instances.items():
+            config = copy.deepcopy(instance.get("config", {}))
+
+            # controlli minimi sui dati di accesso
+            login = config.get("common", {}).get("login", None)
+            password = config.get("common", {}).get("password", None)
+            server = config.get("common", {}).get("server", None)
+
+            # istanza valida la carica altrimenti no
+            if all((login, password, server)):
+                verified_data[user] = copy.deepcopy(instance)
+                restored_count += 1
+        
+    # carico le istanze
+    manager.mt_instances = copy.deepcopy(verified_data)
+
+    # ciclo per creare e avviare le metatrader
+    for user, instaces in backup_data.items():
+        for instance_uid, instance in instances.items():
+            config = copy.deepcopy(instance.get("config", {}))
+
+            # controlli minimi sui dati di accesso
+            login = config.get("common", {}).get("login", None)
+
+            # Recreate MT5 folder if missing
+            terminal_folder = Path(f"{manager.terminal_dst}/{user}.{login}")           
+            manager.mt_instances[user][instance_uid]["path"] = f"{terminal_folder}"
+            
+            if not terminal_folder.exists():
+                await manager.create_mt(user, login, broker_name=server)
+
+            running = instance.get("running", False)
+            if running:
+                manager.start_mt(user, login)
+                started_count += 1
+
+    """
 
     instances_map = backup_data.get("instances") or backup_data
     if not isinstance(instances_map, dict) or not instances_map:
