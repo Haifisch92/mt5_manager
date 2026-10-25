@@ -6,7 +6,7 @@ from pathlib import Path
 import json
 import base64
 import time
-from mtcontext import MTcontext
+from .mtcontext import MTcontext
 
 
 class MTmanager(MTcontext):

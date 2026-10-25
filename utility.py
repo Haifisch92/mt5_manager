@@ -7,7 +7,7 @@ import json
 import copy
 import logging
 from pathlib import Path
-from manager import MTmanager
+from metatrader.manager import MTmanager
 
 
 # Central MTmanager instance

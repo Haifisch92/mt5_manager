@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 
-from schemas import MTRestoreSchema, MTSettingsSchema
+from .schemas import MTRestoreSchema, MTSettingsSchema
 from utility import (
     manager,
     logger,

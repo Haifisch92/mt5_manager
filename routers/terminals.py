@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
-from schemas import MTCreateSchema, MTUpdateConfigSchema, MTRenameSchema
+from .schemas import MTCreateSchema, MTUpdateConfigSchema, MTRenameSchema
 from utility import (
     manager,
     logger,
