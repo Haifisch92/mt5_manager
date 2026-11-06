@@ -98,11 +98,19 @@ async def get_terminal_logs(terminal_id: str):
     if not inst:
         raise HTTPException(status_code=404, detail=f"Terminale '{terminal_id}' non trovato")
 
-    terminal_path = f"{manager.terminal_dst}/{uid}"
-    logs_data = await asyncio.to_thread(manager.mt_logs, terminal_path)
-    if logs_data and (logs_data.get("terminal_logs") or logs_data.get("mql5_logs")):
-        inst["logs"] = logs_data
-        return logs_data
+    cfg = inst.get("config", {}).get("common", {})
+    login = cfg.get("login")
+    password = cfg.get("password")
+    server = cfg.get("server")
+
+    if inst.get("running") and login and password and server:
+        try:
+            term_path = f"{manager.terminal_dst}/{uid}/terminal64.exe"
+            live_logs = await asyncio.to_thread(manager.mt_logs, login, password, server, path=term_path)
+            if live_logs:
+                inst["logs"] = live_logs
+        except Exception as e:
+            logger.warning(f"Impossibile leggere log live per {uid}: {e}")
 
     cached_logs = inst.get("logs", {})
     if isinstance(cached_logs, dict) and ("terminal_logs" in cached_logs or "mql5_logs" in cached_logs):

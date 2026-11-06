@@ -50,20 +50,20 @@ class MTcontext:
 		"""
 		Sanitize mt_instances from useless and sensitive data.
 		"""
-		data = copy.deepcopy(self.mt_instances)
+		data = {u: {uid: {k: copy.deepcopy(v) for k, v in inst.items() if k != "process"} for uid, inst in instances.items()} for u, instances in self.mt_instances.items()}
 
 		for user, instances in data.items():
 			for uid, inst in instances.items():
-				inst.pop("path")
-				inst.pop("process")
-				inst["config"]["common"].pop("password")
-				inst.pop("logs")
-				inst.pop("history")
-				inst.pop("positions")
-				inst.pop("balance")
-				inst.pop("equity")
-				inst.pop("profit")
-				inst.pop("margin")
+				inst.pop("path", None)
+				inst.pop("process", None)
+				inst["config"]["common"].pop("password", None)
+				inst.pop("logs", None)
+				inst.pop("history", None)
+				inst.pop("positions", None)
+				inst.pop("balance", None)
+				inst.pop("equity", None)
+				inst.pop("profit", None)
+				inst.pop("margin", None)
 
 		return data
 
@@ -90,7 +90,7 @@ class MTcontext:
 
 		config["Common"] = {
 			"Login" : data["common"]["login"],
-			"Password" : data["common"]["password"],
+			"Password" : data["common"].get("password", ""),
 			"Server" : data["common"]["server"]
 		}
 

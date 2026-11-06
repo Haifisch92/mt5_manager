@@ -154,7 +154,7 @@ class MTmanager(MTcontext):
 
 		# create csv file expert data from array
 		datatict = self.mt_instances[user][unique_id]["expert_csvdata"]
-		manager.createcsv_expertdata(terminalpath, datatict)
+		self.createcsv_expertdata(terminalpath, datatict)
 
 		self._logger.info(f"start metatrader {unique_id}")
 
@@ -233,7 +233,7 @@ class MTmanager(MTcontext):
 		# retrive expert data from csv
 		terminalpath = f"{self.terminal_dst}/{unique_id}"
 		datatict = self.mt_instances[user][unique_id]["expert_csvdata"]
-		manager.getcsv_expertdata(terminalpath, datatict)
+		self.getcsv_expertdata(terminalpath, datatict)
 
 		return 0
 
@@ -334,7 +334,7 @@ class MTmanager(MTcontext):
 
 			for instance_uid, instance in instances.items():
 				if instance_uid not in self.mt_instances[user]:
-					self.mt_instances[user][instance_uid] = instances
+					self.mt_instances[user][instance_uid] = instance
 				else:
 					self._logger.info(f"instanza {instance_uid} relativa all user {user}, gia presente in memoria non la sovvrascrivo")
 
