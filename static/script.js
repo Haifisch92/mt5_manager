@@ -1,12 +1,7 @@
-let currentEditTerminalId = null;
-let defaultJsonTemplate = null;
-
 document.addEventListener('DOMContentLoaded', () => {
     loadTerminals();
     loadSystemStatus();
     loadSystemSettings();
-    fetchDefaultConfigTemplate();
-
 
     // Setup servers.dat file picker feedback
     const serversDatInput = document.getElementById('param_servers_dat');
@@ -141,30 +136,6 @@ async function handlePolicyChange(newPolicy) {
 }
 
 
-/* Fetch Baseline Config Template */
-async function fetchDefaultConfigTemplate() {
-    try {
-        const res = await fetch('/api/config-template');
-        if (res.ok) {
-            defaultJsonTemplate = await res.json();
-            const configTextarea = document.getElementById('param_config');
-            if (configTextarea && !configTextarea.value.trim()) {
-                configTextarea.value = JSON.stringify(defaultJsonTemplate, null, 2);
-            }
-        }
-    } catch (e) {
-        console.warn('Impossibile recuperare il template predefinito:', e);
-    }
-}
-
-function resetDefaultConfigTemplate() {
-    const configTextarea = document.getElementById('param_config');
-    if (configTextarea && defaultJsonTemplate) {
-        configTextarea.value = JSON.stringify(defaultJsonTemplate, null, 2);
-        showToast('Template di default ripristinato', 'info');
-    }
-}
-
 /* Terminal Lifecycle & Rendering */
 let lastTerminalsJson = null;
 
@@ -213,6 +184,7 @@ function renderTerminals(terminals) {
 
     terminals.forEach(mt => {
         const isRunning = mt.status === 'Running';
+        const hasPwd = Boolean(mt.has_password);
 
         const cardHtml = `
             <div class="terminal-card ${isRunning ? 'card-running' : 'card-stopped'}" id="card-${mt.id}">
@@ -247,7 +219,7 @@ function renderTerminals(terminals) {
                                     <i class="fa-solid fa-stop"></i> Stop
                                 </button>
                             ` : `
-                                <button class="btn-ctrl btn-start" title="Avvia MT5" onclick="startMT('${mt.id}')">
+                                <button class="btn-ctrl btn-start" title="Avvia MT5" onclick="startMT('${mt.id}', '${escapeHtml(mt.name)}', ${hasPwd})">
                                     <i class="fa-solid fa-play"></i> Start
                                 </button>
                             `}
@@ -285,11 +257,11 @@ function renderTerminals(terminals) {
                         <span class="spec-tag"><i class="fa-solid fa-hashtag"></i> Conto: <strong>${mt.account_id || mt.login}</strong></span>
                     </div>
                     <div class="card-footer-tools">
-                        <button class="tool-btn tool-telemetry" title="Dettagli e Telemetria (Posizioni, Storico, Candele, Log)" onclick="openTelemetryModal('${mt.id}', '${escapeHtml(mt.name)}')">
+                        <button class="tool-btn tool-telemetry" title="Dettagli e Telemetria (Posizioni, Storico, Expert e Grafici, Log)" onclick="openTelemetryModal('${mt.id}', '${escapeHtml(mt.name)}')">
                             <i class="fa-solid fa-chart-pie"></i> <span>Telemetria</span>
                         </button>
-                        <button class="tool-btn tool-icon-btn" title="Modifica Configurazione JSON" onclick="openEditConfigModal('${mt.id}', '${escapeHtml(mt.name)}')">
-                            <i class="fa-solid fa-sliders"></i>
+                        <button class="tool-btn tool-icon-btn" title="${hasPwd ? 'Aggiorna Password Conto' : 'Password mancante: clicca per inserirla'}" onclick="openPasswordModal('${mt.id}', '${escapeHtml(mt.name)}', false)" style="${!hasPwd ? 'color: #d97706; border-color: #f59e0b;' : ''}">
+                            <i class="fa-solid fa-key"></i>
                         </button>
                         <button class="tool-btn tool-icon-btn tool-delete" title="Elimina Terminale" onclick="deleteMT('${mt.id}')">
                             <i class="fa-solid fa-trash-can"></i>
@@ -318,25 +290,6 @@ async function handleCreateMT(event) {
         const passwordInput = document.getElementById('param_password');
         const passwordVal = passwordInput ? passwordInput.value : '';
         const serverName = document.getElementById('param_server').value.trim();
-        const configText = document.getElementById('param_config').value.trim();
-
-        let parsedConfig = null;
-        if (configText) {
-            try {
-                parsedConfig = JSON.parse(configText);
-            } catch (err) {
-                showToast('Il JSON di configurazione non è valido: ' + err.message, 'error');
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = '<i class="fa-solid fa-check"></i> Crea Terminale';
-                return;
-            }
-        }
-
-        if (passwordVal) {
-            if (!parsedConfig) parsedConfig = {};
-            if (!parsedConfig.common) parsedConfig.common = {};
-            if (!parsedConfig.common.password) parsedConfig.common.password = passwordVal;
-        }
 
         // Handle servers.dat file upload if present
         let serversDatBase64 = null;
@@ -351,8 +304,7 @@ async function handleCreateMT(event) {
             password: passwordVal || undefined,
             name: customName || undefined,
             server_name: serverName,
-            servers_dat: serversDatBase64,
-            config: parsedConfig
+            servers_dat: serversDatBase64
         };
 
         const response = await fetch('/api/terminals', {
@@ -382,8 +334,17 @@ async function handleCreateMT(event) {
     }
 }
 
-/* METODO: start_mt (avvio diretto senza popup) */
-async function startMT(id) {
+/* METODO: start_mt (con richiesta password se mancante in memoria) */
+let currentPasswordTerminalId = null;
+let currentPasswordTerminalName = null;
+let startAfterPassword = false;
+
+async function startMT(id, name = '', hasPassword = true) {
+    if (!hasPassword) {
+        openPasswordModal(id, name || id, true);
+        return;
+    }
+
     try {
         showToast(`Avvio terminale ${id}...`, 'info');
         const response = await fetch(`/api/terminals/${id}/start`, { method: 'POST' });
@@ -392,11 +353,126 @@ async function startMT(id) {
         if (response.ok) {
             showToast(data.message || `Terminale ${id} avviato!`, 'success');
             loadTerminals();
+        } else if (response.status === 400 && (data.detail || '').toLowerCase().includes('password')) {
+            openPasswordModal(id, name || id, true);
         } else {
             showToast(data.detail || `Errore avvio terminale ${id}`, 'error');
         }
     } catch (err) {
         showToast(`Errore di rete durante l'avvio: ${err.message}`, 'error');
+    }
+}
+
+function openPasswordModal(id, name, shouldStart = true) {
+    currentPasswordTerminalId = id;
+    currentPasswordTerminalName = name || id;
+    startAfterPassword = shouldStart;
+
+    const sub = document.getElementById('passwordModalSubtitle');
+    if (sub) sub.textContent = `Terminale: ${currentPasswordTerminalName} (${id})`;
+
+    const input = document.getElementById('terminal_password_input');
+    if (input) {
+        input.value = '';
+        input.type = 'password';
+    }
+    const eyeIcon = document.getElementById('modalPwdEyeIcon');
+    if (eyeIcon) {
+        eyeIcon.classList.remove('fa-eye-slash');
+        eyeIcon.classList.add('fa-eye');
+    }
+
+    const submitBtn = document.getElementById('passwordSubmitBtn');
+    if (submitBtn) {
+        submitBtn.innerHTML = shouldStart
+            ? '<i class="fa-solid fa-play"></i> Salva e Avvia'
+            : '<i class="fa-solid fa-floppy-disk"></i> Salva Password';
+    }
+
+    document.getElementById('passwordModal')?.classList.add('open');
+    setTimeout(() => input?.focus(), 50);
+}
+
+function closePasswordModal() {
+    document.getElementById('passwordModal')?.classList.remove('open');
+    currentPasswordTerminalId = null;
+    currentPasswordTerminalName = null;
+}
+
+function toggleModalPwdVisibility() {
+    const input = document.getElementById('terminal_password_input');
+    const icon = document.getElementById('modalPwdEyeIcon');
+    if (!input || !icon) return;
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.classList.remove('fa-eye');
+        icon.classList.add('fa-eye-slash');
+    } else {
+        input.type = 'password';
+        icon.classList.remove('fa-eye-slash');
+        icon.classList.add('fa-eye');
+    }
+}
+
+async function handlePasswordSubmit(event) {
+    event.preventDefault();
+    if (!currentPasswordTerminalId) return;
+
+    const id = currentPasswordTerminalId;
+    const shouldStart = startAfterPassword;
+    const input = document.getElementById('terminal_password_input');
+    const pwd = input ? input.value.trim() : '';
+
+    if (!pwd) {
+        showToast('Inserisci una password valida', 'warning');
+        return;
+    }
+
+    const submitBtn = document.getElementById('passwordSubmitBtn');
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Attendere...';
+    }
+
+    try {
+        if (shouldStart) {
+            const response = await fetch(`/api/terminals/${encodeURIComponent(id)}/start`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password: pwd })
+            });
+            const data = await response.json();
+            if (response.ok) {
+                showToast(data.message || `Terminale ${id} avviato!`, 'success');
+                closePasswordModal();
+                loadTerminals();
+            } else {
+                showToast(data.detail || `Errore avvio terminale ${id}`, 'error');
+            }
+        } else {
+            const response = await fetch(`/api/terminals/${encodeURIComponent(id)}/password`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password: pwd })
+            });
+            const data = await response.json();
+            if (response.ok) {
+                showToast(data.message || 'Password aggiornata!', 'success');
+                closePasswordModal();
+                loadTerminals();
+            } else {
+                showToast(data.detail || 'Errore aggiornamento password', 'error');
+            }
+        }
+    } catch (err) {
+        showToast(`Errore di rete: ${err.message}`, 'error');
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = shouldStart
+                ? '<i class="fa-solid fa-play"></i> Salva e Avvia'
+                : '<i class="fa-solid fa-floppy-disk"></i> Salva Password';
+        }
     }
 }
 
@@ -515,106 +591,18 @@ async function saveRename(id) {
     }
 }
 
-/* Modale Config Editor */
-async function openEditConfigModal(id, name) {
-    currentEditTerminalId = id;
-    const nameElem = document.getElementById('editingTerminalName');
-    if (nameElem) nameElem.textContent = `${name || id} (${id})`;
-
-    const textarea = document.getElementById('edit_config_textarea');
-    textarea.value = 'Caricamento configurazione...';
-
-    document.getElementById('editConfigModal').classList.add('open');
-
-    try {
-        const res = await fetch(`/api/terminals/${id}/config`);
-        if (res.ok) {
-            const config = await res.json();
-            textarea.value = JSON.stringify(config, null, 2);
-        } else {
-            showToast('Impossibile leggere la configurazione del terminale', 'error');
-            closeEditConfigModal();
-        }
-    } catch (e) {
-        showToast('Errore di rete nel recupero configurazione', 'error');
-        closeEditConfigModal();
-    }
-}
-
-function formatEditJson() {
-    const textarea = document.getElementById('edit_config_textarea');
-    try {
-        const parsed = JSON.parse(textarea.value);
-        textarea.value = JSON.stringify(parsed, null, 2);
-        showToast('JSON formattato', 'info');
-    } catch (e) {
-        showToast('JSON non valido: ' + e.message, 'error');
-    }
-}
-
-async function handleSaveConfig(event) {
-    event.preventDefault();
-    if (!currentEditTerminalId) return;
-
-    const textarea = document.getElementById('edit_config_textarea');
-    let parsed = null;
-    try {
-        parsed = JSON.parse(textarea.value);
-    } catch (e) {
-        showToast('Impossibile salvare: JSON non valido (' + e.message + ')', 'error');
-        return;
-    }
-
-    const saveBtn = document.getElementById('saveConfigSubmitBtn');
-    saveBtn.disabled = true;
-    saveBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Salvataggio...';
-
-    try {
-        const res = await fetch(`/api/terminals/${currentEditTerminalId}/config`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ config: parsed })
-        });
-
-        const data = await res.json();
-        if (res.ok) {
-            showToast(data.message || 'Configurazione aggiornata con successo!', 'success');
-            closeEditConfigModal();
-            loadTerminals();
-        } else {
-            showToast(data.detail || 'Errore durante il salvataggio della configurazione', 'error');
-        }
-    } catch (e) {
-        showToast('Errore di rete: ' + e.message, 'error');
-    } finally {
-        saveBtn.disabled = false;
-        saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Salva Configurazione';
-    }
-}
-
 /* Modal Open/Close Controls */
 function openCreateModal() {
     document.getElementById('createModal').classList.add('open');
-    const configTextarea = document.getElementById('param_config');
-    if (configTextarea && (!configTextarea.value.trim() || configTextarea.value === '{}')) {
-        if (defaultJsonTemplate) {
-            configTextarea.value = JSON.stringify(defaultJsonTemplate, null, 2);
-        }
-    }
 }
 
 function closeCreateModal() {
     document.getElementById('createModal').classList.remove('open');
 }
 
-function closeEditConfigModal() {
-    document.getElementById('editConfigModal').classList.remove('open');
-    currentEditTerminalId = null;
-}
-
 function closeAllModals() {
     closeCreateModal();
-    closeEditConfigModal();
+    closePasswordModal();
     closeTelemetryModal();
 }
 
@@ -622,7 +610,7 @@ function closeAllModals() {
 async function exportBackup() {
     try {
         showToast('Preparazione export configurazione...', 'info');
-        const res = await fetch('/api/status/export');
+        const res = await fetch('/api/status/terminals');
         if (!res.ok) throw new Error('Errore export API');
         const exportData = await res.json();
 
@@ -655,7 +643,7 @@ function readFileAsBase64(file) {
     });
 }
 
-/* Telemetry Modal & Data Fetching (Posizioni, Storico, Candele, Log) */
+/* Telemetry Modal & Data Fetching (Posizioni, Storico, Expert e Grafici, Log) */
 let currentTelemetryTerminalId = null;
 let currentTelemetryTerminalName = null;
 let activeTelemetryTab = 'positions';
@@ -705,8 +693,8 @@ async function loadActiveTelemetryTabData() {
         await loadTelemetryPositions(id);
     } else if (activeTelemetryTab === 'history') {
         await loadTelemetryHistory(id);
-    } else if (activeTelemetryTab === 'candles') {
-        await loadTelemetryCandles(id);
+    } else if (activeTelemetryTab === 'charts') {
+        await loadTelemetryCharts(id);
     } else if (activeTelemetryTab === 'logs') {
         await loadTelemetryLogs(id);
     }
@@ -870,16 +858,16 @@ async function loadTelemetryHistory(id) {
     }
 }
 
-async function loadTelemetryCandles(id) {
-    const container = document.getElementById('candlesChartsContainer');
+async function loadTelemetryCharts(id) {
+    const container = document.getElementById('chartsContainer');
     try {
-        const res = await fetch(`/api/terminals/${id}/candles`);
-        if (!res.ok) throw new Error('Errore recupero candele');
+        const res = await fetch(`/api/terminals/${id}/charts`);
+        if (!res.ok) throw new Error('Errore recupero grafici');
         const data = await res.json();
 
         const charts = data.configured_charts || [];
         if (charts.length === 0) {
-            container.innerHTML = '<div class="empty-tab-state"><i class="fa-solid fa-chart-candlestick"></i> Nessun grafico configurato nel profilo</div>';
+            container.innerHTML = '<div class="empty-tab-state"><i class="fa-solid fa-layer-group"></i> Nessun grafico configurato nel profilo</div>';
             return;
         }
 

@@ -2,10 +2,11 @@ import json
 import copy
 import asyncio
 from pathlib import Path
-from fastapi import APIRouter, HTTPException
+from typing import Optional
+from fastapi import APIRouter, HTTPException, Body
 from fastapi.responses import JSONResponse
 
-from .schemas import MTCreateSchema, MTUpdateConfigSchema, MTRenameSchema
+from .schemas import MTCreateSchema, MTUpdateConfigSchema, MTRenameSchema, MTPasswordSchema
 from utility import (
     manager,
     logger,
@@ -39,6 +40,7 @@ def list_terminals():
                 "account_id": common.get("login") or unique_id.split(".")[-1],
                 "server": common.get("server", "") or "Standard",
                 "login": common.get("login", "") or unique_id.split(".")[-1],
+                "has_password": bool(common.get("password")),
                 "servers_dat_present": bool(common.get("servers_dat")),
                 "status": "Running" if inst.get("running") else "Stopped",
                 "running": bool(inst.get("running")),
@@ -97,6 +99,8 @@ async def create_terminal(data: MTCreateSchema):
         if user in manager.mt_instances and unique_id in manager.mt_instances[user]:
             manager.mt_instances[user][unique_id]["name"] = term_name
 
+        manager.save_instances()
+
         return {
             "status": "success",
             "message": f"Terminale {unique_id} creato con successo",
@@ -112,11 +116,25 @@ async def create_terminal(data: MTCreateSchema):
         raise HTTPException(status_code=500, detail=f"Errore durante la creazione: {str(e)}")
 
 @router.post("/terminals/{terminal_id}/start")
-async def start_terminal(terminal_id: str):
+async def start_terminal(
+    terminal_id: str,
+    payload: Optional[MTPasswordSchema] = Body(default=None)
+):
     """Start the specified MT5 terminal in portable mode."""
     user, acc_id, uid, inst = find_terminal(terminal_id)
     if not inst:
         raise HTTPException(status_code=404, detail=f"Terminale '{terminal_id}' non trovato")
+
+    # Se viene passata la password nel body, salvala nella configurazione in memoria
+    if payload and payload.password and payload.password.strip():
+        inst.setdefault("config", {}).setdefault("common", {})["password"] = payload.password.strip()
+
+    current_pwd = inst.get("config", {}).get("common", {}).get("password")
+    if not current_pwd:
+        raise HTTPException(
+            status_code=400,
+            detail="Password mancante per questo terminale. Inserisci la password per avviarlo."
+        )
 
     try:
         # Check if terminal directory and executable exist on disk
@@ -126,19 +144,42 @@ async def start_terminal(terminal_id: str):
             logger.info(f"Cartella terminale {uid} non trovata su disco, ricreazione automatica...")
             broker = inst.get("config", {}).get("common", {}).get("server") or inst.get("server")
             existing_config = copy.deepcopy(inst.get("config", {}))
+            existing_name = inst.get("name", "")
             await manager.create_mt(user, acc_id, broker_name=broker)
             if existing_config:
                 manager.set_config(user, acc_id, existing_config)
+            if existing_name:
+                manager.mt_instances[user][uid]["name"] = existing_name
 
         res = await manager.start_mt(user, acc_id)
-        save_instances_to_disk()
+        manager.save_instances()
         if res == 0:
             return {"status": "success", "message": f"Terminale {uid} avviato!"}
         else:
             raise HTTPException(status_code=500, detail=f"Errore durante l'avvio del terminale {uid} (codice {res})")
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Errore avvio terminale {terminal_id}: {e}")
         raise HTTPException(status_code=500, detail=f"Errore durante l'avvio: {str(e)}")
+
+
+@router.patch("/terminals/{terminal_id}/password")
+def update_terminal_password(terminal_id: str, payload: MTPasswordSchema):
+    """Imposta o aggiorna in memoria la password del conto MT5."""
+    user, acc_id, uid, inst = find_terminal(terminal_id)
+    if not inst:
+        raise HTTPException(status_code=404, detail=f"Terminale '{terminal_id}' non trovato")
+
+    pwd = (payload.password or "").strip()
+    if not pwd:
+        raise HTTPException(status_code=400, detail="La password non può essere vuota")
+
+    inst.setdefault("config", {}).setdefault("common", {})["password"] = pwd
+    return {
+        "status": "success",
+        "message": f"Password impostata per il terminale {uid}"
+    }
 
 
 @router.post("/terminals/{terminal_id}/stop")
@@ -155,7 +196,7 @@ async def stop_terminal(terminal_id: str):
         else:
             await manager.stop_mt(user, acc_id)
 
-
+        manager.save_instances()
         return {"status": "success", "message": f"Terminale {uid} fermato e dati CSV aggiornati"}
     except Exception as e:
         logger.error(f"Errore arresto terminale {terminal_id}: {e}")
@@ -171,7 +212,7 @@ async def delete_terminal(terminal_id: str):
 
     try:
         await manager.delete_mt(user, acc_id)
-        save_instances_to_disk()
+        manager.save_instances()
         return {"status": "success", "message": f"Terminale {uid} eliminato"}
     except Exception as e:
         logger.error(f"Errore eliminazione terminale {terminal_id}: {e}")
@@ -187,7 +228,9 @@ def get_terminal_config(terminal_id: str):
     if not inst:
         raise HTTPException(status_code=404, detail=f"Terminale '{terminal_id}' non trovato")
 
-    config = inst.get("config", {})
+    config = copy.deepcopy(inst.get("config", {}))
+    if "common" in config and isinstance(config["common"], dict):
+        config["common"].pop("password", None)
     return config
 
 
@@ -212,7 +255,7 @@ def update_terminal_config(terminal_id: str, payload: MTUpdateConfigSchema):
                 new_config["common"]["password"] = old_password
 
         manager.set_config(user, acc_id, new_config)
-        save_instances_to_disk()
+        manager.save_instances()
         return {"status": "success", "message": "Configurazione aggiornata con successo!"}
     except Exception as e:
         logger.error(f"Errore salvataggio config {terminal_id}: {e}")
@@ -231,7 +274,7 @@ def rename_terminal(terminal_id: str, payload: MTRenameSchema):
         raise HTTPException(status_code=400, detail="Il nome non può essere vuoto")
 
     inst["name"] = new_name
-    save_instances_to_disk()
+    manager.save_instances()
     return {
         "status": "success",
         "message": f"Nome aggiornato a '{new_name}'",
@@ -239,17 +282,6 @@ def rename_terminal(terminal_id: str, payload: MTRenameSchema):
             "id": uid,
             "name": new_name
         }
-    }
-
-
-@router.get("/config-template")
-def get_config_template():
-    """Return default config template to pre-populate the UI create form."""
-    # Fallback template
-    return {
-        "common": {"login": "", "password": "", "server": "", "servers_dat": ""},
-        "expert": {"allow_live_trading": "1", "allow_dll": "0", "enabled": "1"},
-        "profile": {"charts": []}
     }
 
 

@@ -104,7 +104,7 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 <!-- Todo -->
 ## TODO
 
-- [ ] il config json da compilazione automatica da problemi , serve ? lo togliamo ?
+- [x] il config json da compilazione automatica da problemi , serve ? lo togliamo ?
 > Lorenzo: non riesco a riprodurre il problema, per ora sembra funzionare tutto correttamente
 - [x] eliminare il config da expert post avvio
 - [x] controllare errori terminale
@@ -116,17 +116,17 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 > Lorenzo: da chiarire cosa significa questo
 - [ ] criptare le password della mt ??? (manager.py)
 - [x] update del manager per evitare concurrency delle variabili user e account
-- [ ] get_terminal_positions e get_terminal_history richiamano il manager mentre get_terminal_logs no è da rivedere e rivedere pure la funzione log del manager che chiama inutilmente la lib python metatrader.... la funzione get_terminal_candles è da rivedere si aspetta delle candele che non arriveranno mai è cmq utile info di stato poichè mostra gli expert e gli indicatori attaccati ai grafici, quindi rinominare i nomi e togliere logiche che non servono (telemetry.py / context.py)
-- [ ] dove si imposta il sottotitolo nella home page ? cmq è TraderHub
-- [ ] perche nell instances.json sono rimasti i valori di balance ecc servono all app per avviarsi ?
-- [ ] mt_instances path viene usato da fast api ? altrimenti si puo rimuovere
-- [ ] serve predisposizione uid lato frontend o basta eventualmente editare i routers per modifiche ?
-- [ ] fare load instances da main.py lifespan 
-- [ ] spostare tutto il state.py in worker.py e rinominarlo utility.py
-- [ ] gestione placehoder vm day left e sanitized_instances (/api/status/export)
-- [ ] rimuovere config json e setting json e test suite
-- [ ] card terminali se edito il nome dice errore di rete durante il salvataggio del nome
-- [ ] update_worker_loop cerca nell mt_instances la policy di chiusura (ma non deve esserci li dentro) dare controllata che non venga scritto li dentro
+- [x] get_terminal_positions e get_terminal_history richiamano il manager mentre get_terminal_logs no è da rivedere e rivedere pure la funzione log del manager che chiama inutilmente la lib python metatrader.... la funzione get_terminal_candles è da rivedere si aspetta delle candele che non arriveranno mai è cmq utile info di stato poichè mostra gli expert e gli indicatori attaccati ai grafici, quindi rinominare i nomi e togliere logiche che non servono (telemetry.py / context.py)
+- [x] dove si imposta il sottotitolo nella home page ? cmq è TraderHub
+- [x] perche nell instances.json sono rimasti i valori di balance ecc servono all app per avviarsi ?
+- [x] mt_instances path viene usato da fast api ? altrimenti si puo rimuovere
+- [x] serve predisposizione uid lato frontend o basta eventualmente editare i routers per modifiche ?
+- [x] fare load instances da main.py lifespan 
+- [x] spostare tutto il state.py in worker.py e rinominarlo utility.py
+- [x] gestione placehoder vm day left e sanitized_instances (/api/status/terminals)
+- [x] rimuovere config json e setting json e test suite
+- [x] card terminali se edito il nome dice errore di rete durante il salvataggio del nome
+- [x] update_worker_loop cerca nell mt_instances la policy di chiusura (ma non deve esserci li dentro) dare controllata che non venga scritto li dentro
 
 
 

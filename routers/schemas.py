@@ -16,14 +16,16 @@ class MTRenameSchema(BaseModel):
     name: str = Field(..., min_length=1, max_length=100, description="Nuovo nome del terminale")
 
 
+class MTPasswordSchema(BaseModel):
+    password: Optional[str] = Field(None, description="Password account MT5")
+
+
 class MTUpdateConfigSchema(BaseModel):
     config: dict = Field(..., description="Nuova configurazione JSON per il terminale")
 
 
 class MTRestoreSchema(BaseModel):
-    backup: dict = Field(..., description="Oggetto JSON di backup sanitizzato")
-    passwords: Dict[str, str] = Field(..., description="Mappa unique_id -> password per ciascun conto")
-    auto_start: bool = Field(True, description="Se True, avvia automaticamente i terminali dopo il ripristino")
+    backup: dict = Field(..., description="Oggetto JSON di backup")
 
 
 class MTSettingsSchema(BaseModel):

@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Trader Hub</title>
-    <link rel="stylesheet" href="/static/styles.css?v=2.6">
+    <link rel="stylesheet" href="/static/styles.css?v=2.7">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
 
@@ -135,19 +135,6 @@
                     </div>
                 </div>
 
-                <div class="form-group config-editor-group">
-                    <div class="config-header">
-                        <label for="param_config"><i class="fa-solid fa-code"></i> Configurazione Iniziale
-                            (JSON):</label>
-                        <button type="button" class="btn-sm btn-ghost" onclick="resetDefaultConfigTemplate()">
-                            <i class="fa-solid fa-rotate-left"></i> Ripristina default
-                        </button>
-                    </div>
-                    <textarea id="param_config" class="json-textarea" spellcheck="false" rows="10" required></textarea>
-                    <div class="input-hint">Definisce login, expert advisor abilitati e profili dei grafici (.chr).
-                    </div>
-                </div>
-
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" onclick="closeCreateModal()">Annulla</button>
                     <button type="submit" class="btn btn-success" id="createSubmitBtn">
@@ -158,46 +145,43 @@
         </div>
     </div>
 
-    <!-- Modal 2: Modifica Configurazione JSON -->
-    <div class="modal" id="editConfigModal" aria-hidden="true">
-        <div class="modal-content modal-lg">
+    <!-- Modal Password Conto (per avvio o aggiornamento password) -->
+    <div class="modal" id="passwordModal" aria-hidden="true">
+        <div class="modal-content">
             <div class="modal-header">
                 <div class="modal-title-group">
-                    <i class="fa-solid fa-sliders modal-icon"></i>
-                    <h2>Modifica Configurazione</h2>
+                    <i class="fa-solid fa-key modal-icon"></i>
+                    <div>
+                        <h2>Inserisci Password Conto</h2>
+                        <span class="modal-subtitle" id="passwordModalSubtitle">Terminale: -</span>
+                    </div>
                 </div>
-                <button type="button" class="close-btn" onclick="closeEditConfigModal()"
-                    aria-label="Chiudi">&times;</button>
+                <button type="button" class="close-btn" onclick="closePasswordModal()" aria-label="Chiudi">&times;</button>
             </div>
 
-            <div class="terminal-badge-header">
-                <span>Terminale: <strong id="editingTerminalName">-</strong></span>
-            </div>
-
-            <form id="editConfigForm" onsubmit="handleSaveConfig(event)">
-                <div class="form-group config-editor-group">
-                    <div class="config-header">
-                        <label for="edit_config_textarea"><i class="fa-solid fa-code"></i> Configurazione JSON:</label>
-                        <button type="button" class="btn-sm btn-ghost" onclick="formatEditJson()">
-                            <i class="fa-solid fa-indent"></i> Formatta JSON
+            <form id="passwordForm" onsubmit="handlePasswordSubmit(event)">
+                <div class="form-group" style="margin-bottom: 16px;">
+                    <label for="terminal_password_input"><i class="fa-solid fa-lock"></i> Password MT5 dell'account:</label>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <input type="password" id="terminal_password_input" placeholder="Inserisci la password del conto" required style="flex: 1;">
+                        <button type="button" class="btn btn-secondary" style="padding: 9px 12px;" onclick="toggleModalPwdVisibility()" title="Mostra/Nascondi password">
+                            <i class="fa-solid fa-eye" id="modalPwdEyeIcon"></i>
                         </button>
                     </div>
-                    <textarea id="edit_config_textarea" class="json-textarea" spellcheck="false" rows="14"
-                        required></textarea>
-                    <div class="input-hint">Questa configurazione verrà applicata al prossimo avvio del terminale.</div>
+                    <div class="input-hint">La password non viene salvata in chiaro su disco (<code>instances.json</code>) ed è richiesta in memoria per avviare il terminale.</div>
                 </div>
 
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" onclick="closeEditConfigModal()">Annulla</button>
-                    <button type="submit" class="btn btn-primary" id="saveConfigSubmitBtn">
-                        <i class="fa-solid fa-floppy-disk"></i> Salva Configurazione
+                    <button type="button" class="btn btn-secondary" onclick="closePasswordModal()">Annulla</button>
+                    <button type="submit" class="btn btn-success" id="passwordSubmitBtn">
+                        <i class="fa-solid fa-play"></i> Salva e Avvia
                     </button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Modal 3: Dettagli Telemetria & Log MT5 -->
+    <!-- Modal 2: Dettagli Telemetria & Log MT5 -->
     <div class="modal" id="telemetryModal" aria-hidden="true">
         <div class="modal-content modal-xl">
             <div class="modal-header">
@@ -223,8 +207,8 @@
                 <button type="button" class="tab-btn" onclick="switchTelemetryTab('history')" id="tabBtn-history">
                     <i class="fa-solid fa-clock-rotate-left"></i> Storico Transazioni
                 </button>
-                <button type="button" class="tab-btn" onclick="switchTelemetryTab('candles')" id="tabBtn-candles">
-                    <i class="fa-solid fa-chart-candlestick"></i> Candele & Grafici
+                <button type="button" class="tab-btn" onclick="switchTelemetryTab('charts')" id="tabBtn-charts">
+                    <i class="fa-solid fa-robot"></i> Expert & Grafici
                 </button>
                 <button type="button" class="tab-btn" onclick="switchTelemetryTab('logs')" id="tabBtn-logs">
                     <i class="fa-solid fa-terminal"></i> Log Sistema
@@ -253,10 +237,10 @@
                     </div>
                 </div>
 
-                <!-- Tab 3: Candele e Grafici -->
-                <div class="tab-pane" id="pane-candles">
+                <!-- Tab 3: Expert e Grafici -->
+                <div class="tab-pane" id="pane-charts">
                     <h4 class="section-title"><i class="fa-solid fa-layer-group"></i> Grafici Attivi da Profilo</h4>
-                    <div id="candlesChartsContainer"></div>
+                    <div id="chartsContainer"></div>
                 </div>
 
                 <!-- Tab 4: Log -->
@@ -282,7 +266,7 @@
     <!-- Toast Notifications Container -->
     <div class="toast-container" id="toastContainer"></div>
 
-    <script src="/static/script.js?v=2.6"></script>
+    <script src="/static/script.js?v=2.7"></script>
 </body>
 
 </html>

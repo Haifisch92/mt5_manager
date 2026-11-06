@@ -96,15 +96,14 @@ def is_pid_alive(pid: int | None) -> bool:
 def get_cached_vm_dayleft() -> int:
     """Return cached vm_dayleft or fetch fresh value if expired (every 300s)."""
     now = time.time()
-    if now - vm_license_cache["cached_at"] > 300 or vm_license_cache["days_left"] < 0:
+    if vm_license_cache["cached_at"] == 0.0 or (now - vm_license_cache["cached_at"] > 300):
         try:
             days = vm_dayleft()
             vm_license_cache["days_left"] = days
             vm_license_cache["cached_at"] = now
         except Exception as e:
             logger.warning(f"Errore recupero licenza VM: {e}")
-            if vm_license_cache["days_left"] < 0:
-                vm_license_cache["days_left"] = -1
+            vm_license_cache["cached_at"] = now
     return vm_license_cache["days_left"]
 
 def vm_dayleft() -> int:
@@ -156,6 +155,9 @@ async def update_worker_loop():
 
     while worker_state["is_running"]:
         try:
+            # Aggiorna licenza VM in background (se scaduta la cache di 300s)
+            await asyncio.to_thread(get_cached_vm_dayleft)
+
             active_running_instances = []
 
             # Step 1: Check process liveness for each managed instance
@@ -186,9 +188,7 @@ async def update_worker_loop():
                         except ValueError:
                             acc_id = acc_id_raw
 
-                        policy = inst.get("close_policy") or fleet_settings.get(
-                            "manual_close_policy", "keep_stopped"
-                        )
+                        policy = fleet_settings.get("manual_close_policy", "keep_stopped")
 
                         if policy == "auto_restart":
                             logger.info(
@@ -206,6 +206,10 @@ async def update_worker_loop():
                             inst["running"] = False
                             inst["process"] = None
                             inst["pid"] = None
+                            manager.getcsv_expertdata(
+                                f"{manager.terminal_dst}/{unique_id}/MQL5/Files",
+                                inst.setdefault("expert_csvdata", {})
+                            )
 
                     else:
                         active_running_instances.append(unique_id)

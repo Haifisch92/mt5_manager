@@ -67,16 +67,12 @@ async def get_terminal_positions(terminal_id: str):
     }
 
 
-@router.get("/{terminal_id}/candles")
-def get_terminal_candles(terminal_id: str):
-    """Retrieve candle history for configured charts."""
+@router.get("/{terminal_id}/charts")
+def get_terminal_charts(terminal_id: str):
+    """Retrieve configured charts, attached experts and indicators for the terminal."""
     user, acc_id, uid, inst = find_terminal(terminal_id)
     if not inst:
         raise HTTPException(status_code=404, detail=f"Terminale '{terminal_id}' non trovato")
-
-    # Check if context/manager populated candles in mt_instances
-    if "candles" in inst and inst["candles"]:
-        return {"candles": inst["candles"]}
 
     # Return configured charts summary
     charts = inst.get("config", {}).get("profile", {}).get("charts", [])
@@ -91,8 +87,7 @@ def get_terminal_candles(terminal_id: str):
     ]
     return {
         "terminal_id": uid,
-        "configured_charts": chart_info,
-        "candles": inst.get("candles", {})
+        "configured_charts": chart_info
     }
 
 
@@ -103,36 +98,17 @@ async def get_terminal_logs(terminal_id: str):
     if not inst:
         raise HTTPException(status_code=404, detail=f"Terminale '{terminal_id}' non trovato")
 
-    logs_data = {"terminal_logs": {}, "mql5_logs": {}}
+    terminal_path = f"{manager.terminal_dst}/{uid}"
+    logs_data = await asyncio.to_thread(manager.mt_logs, terminal_path)
+    if logs_data and (logs_data.get("terminal_logs") or logs_data.get("mql5_logs")):
+        inst["logs"] = logs_data
+        return logs_data
 
-    # Try file system scanning of portable terminal folder directly
-    terminal_path = Path(f"{manager.terminal_dst}/{uid}")
-    term_logs_dir = terminal_path / "logs"
-    mql5_logs_dir = terminal_path / "MQL5" / "logs"
-
-    def read_log_dir(dir_path: Path) -> dict:
-        result = {}
-        if dir_path.exists():
-            for f in sorted(dir_path.glob("*.log"), reverse=True)[:5]:
-                try:
-                    text = f.read_text(encoding="utf-16", errors="ignore")
-                    result[f.name] = text.splitlines()[-200:]
-                except Exception:
-                    try:
-                        text = f.read_text(encoding="utf-8", errors="ignore")
-                        result[f.name] = text.splitlines()[-200:]
-                    except Exception as e:
-                        result[f.name] = [f"Errore lettura file log: {e}"]
-        return result
-
-    logs_data["terminal_logs"] = await asyncio.to_thread(read_log_dir, term_logs_dir)
-    logs_data["mql5_logs"] = await asyncio.to_thread(read_log_dir, mql5_logs_dir)
-
-    # If empty, merge cached inst["logs"]
-    if not logs_data["terminal_logs"] and not logs_data["mql5_logs"]:
-        cached_logs = inst.get("logs", {})
-        if cached_logs:
-            logs_data["mql5_logs"] = cached_logs
-
-    return logs_data
+    cached_logs = inst.get("logs", {})
+    if isinstance(cached_logs, dict) and ("terminal_logs" in cached_logs or "mql5_logs" in cached_logs):
+        return cached_logs
+    return {
+        "terminal_logs": {},
+        "mql5_logs": cached_logs if isinstance(cached_logs, dict) else {}
+    }
 
