@@ -68,7 +68,7 @@ def export_system_status():
     Export sanitized snapshot of all terminal configurations
     ready for VM rebuild without sensitive cleartext passwords.
     """
-    sanitized_instances = manager.sanitized_istances()
+    sanitized_instances = manager.sanitized_instances()
 
     return {
         "instances": sanitized_instances
