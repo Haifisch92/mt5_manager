@@ -16,7 +16,10 @@ from routers import pages, terminals, telemetry, system
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan context manager to handle startup and shutdown tasks."""
-    manager.load_instances()
+    try:
+        manager.load_instances()
+    except Exception as e:
+        print(e)
     worker_task = asyncio.create_task(update_worker_loop())
     yield
 

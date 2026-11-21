@@ -102,7 +102,7 @@ async def restore_backup(payload: MTRestoreSchema):
                 server = config.get("common", {}).get("server", None)
 
                 # istanza valida la carica altrimenti no
-                if all((login, password, server)):
+                if all((login, server)):
                     instance.setdefault("expert_csvdata", {})
                     verified_data[user][instance_uid] = copy.deepcopy(instance)
                     restored_count += 1

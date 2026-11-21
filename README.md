@@ -99,34 +99,15 @@ _Once uv is installed on your computer, it will handle the dependencies and the 
 
 <p align="right">(<a href="#mt5_manager">back to top</a>)</p>
 
-
+<!-- Todo -->
+## Backup istanze
+I backup devono essere fatti con un metodo post all endpoint /api/backup/restore, passandogli i json dei terminal che possono essere presi da /api/status/terminals i quali devono però essere contenuti da una chiave backup es json: {"backup" : {terminals presi da /api/status/terminals}}
 
 <!-- Todo -->
 ## TODO
-
-- [x] il config json da compilazione automatica da problemi , serve ? lo togliamo ?
-> Lorenzo: non riesco a riprodurre il problema, per ora sembra funzionare tutto correttamente
-- [x] eliminare il config da expert post avvio
-- [x] controllare errori terminale
-- [x] se chiudo la mt a mano viene riavviata automaticamente (non deve è la lib mt5 python che la avvia), un worker controlla lo stato dei processi iterando su mt_dict process.returncode is None significa che il processo è attivo altrimenti è chiuso...predisporre la selezione di due opzioni 1 riavvio forzato 2 viene controllato lo stato e la ui viene aggiornata e la mt resta spenta.... nel caso ci sia il riavvio forzato fa la chiamata a mt5 lib per prendere i valori di balance, se invece la mt sta spenta aggiorna la ui il dict mt_instaces, apre tutti i file CSV (path/MQL5/Files/.csv)  e copia il contenuto in mt_instances 
-> Lorenzo: i csv vengono salvati alla chiusura da interfaccia e alla chiusura fuori daìl'interfaccia, va bene?
-- [x] togliere dalle card delle metatrader l icona server.dat e l icona del PID
-- [x] controllare i valori in eccesso su instances.json
 - [ ] testare la create_profile e la nuova modifica su inputs degli indicatori (manager.py) 
-> Lorenzo: da chiarire cosa significa questo
 - [ ] criptare le password della mt ??? (manager.py)
-- [x] update del manager per evitare concurrency delle variabili user e account
-- [x] get_terminal_positions e get_terminal_history richiamano il manager mentre get_terminal_logs no è da rivedere e rivedere pure la funzione log del manager che chiama inutilmente la lib python metatrader.... la funzione get_terminal_candles è da rivedere si aspetta delle candele che non arriveranno mai è cmq utile info di stato poichè mostra gli expert e gli indicatori attaccati ai grafici, quindi rinominare i nomi e togliere logiche che non servono (telemetry.py / context.py)
-- [x] dove si imposta il sottotitolo nella home page ? cmq è TraderHub
-- [x] perche nell instances.json sono rimasti i valori di balance ecc servono all app per avviarsi ?
-- [x] mt_instances path viene usato da fast api ? altrimenti si puo rimuovere
-- [x] serve predisposizione uid lato frontend o basta eventualmente editare i routers per modifiche ?
-- [x] fare load instances da main.py lifespan 
-- [x] spostare tutto il state.py in worker.py e rinominarlo utility.py
-- [x] gestione placehoder vm day left e sanitized_instances (/api/status/terminals)
-- [x] rimuovere config json e setting json e test suite
-- [x] card terminali se edito il nome dice errore di rete durante il salvataggio del nome
-- [x] update_worker_loop cerca nell mt_instances la policy di chiusura (ma non deve esserci li dentro) dare controllata che non venga scritto li dentro
+
 
 
 
