@@ -10,12 +10,11 @@ from .mtcontext import MTcontext
 
 
 class MTmanager(MTcontext):
-	mt_instances = {}
-
 	def __init__(self, terminal_src: str, terminal_dst: str | None = None, files_path: str | None = None):
 
 		# metatrader directory app source file and destination copy
 		# for starting project
+		self.mt_instances = {}
 		self.terminal_src = terminal_src
 		self.terminal_dst = terminal_dst if terminal_dst is not None else terminal_src
 		self.files_path = files_path
@@ -232,7 +231,7 @@ class MTmanager(MTcontext):
 
 		# retrive expert data from csv
 		terminalpath = f"{self.terminal_dst}/{unique_id}"
-		datatict = self.mt_instances[user][unique_id]["expert_csvdata"]
+		datatict = self.mt_instances[user][unique_id].setdefault("expert_csvdata", {})
 		self.getcsv_expertdata(terminalpath, datatict)
 
 		return 0
@@ -279,10 +278,129 @@ class MTmanager(MTcontext):
 		except Exception as e:
 			self._logger.error(f"errore durante la copia: {e}")
 
+	async def clear_instances(
+		self,
+		instance_ids: list[str] | None = None,
+		clear_all: bool = False,
+		delete_files: bool = False
+	) -> dict:
+		"""
+		Remove selected MT5 instances (or all instances if clear_all=True) from
+		mt_instances and persist the updated state to instances.json.
+		Always stops any active/running MT5 processes before removing them.
+		Optionally deletes the corresponding instance folders on disk while
+		never touching base template directories.
+		"""
+		PROTECTED_DIR_NAMES = {"MetaTrader 5", "FTMO Global Markets MT5 Terminal"}
+
+		targets: list[tuple[str, str, str]] = []
+		seen_uids: set[str] = set()
+		not_found: list[str] = []
+
+		if clear_all:
+			for user, user_instances in list(self.mt_instances.items()):
+				if not isinstance(user_instances, dict):
+					continue
+				for unique_id in list(user_instances.keys()):
+					if unique_id in seen_uids:
+						continue
+					seen_uids.add(unique_id)
+					acc_part = unique_id[len(user) + 1:] if unique_id.startswith(f"{user}.") else unique_id.split(".", 1)[-1]
+					targets.append((user, acc_part, unique_id))
+		else:
+			for raw_id in (instance_ids or []):
+				term_str = str(raw_id).strip()
+				if not term_str or term_str in seen_uids:
+					continue
+
+				matched = None
+				for user, user_instances in list(self.mt_instances.items()):
+					if not isinstance(user_instances, dict):
+						continue
+					if term_str in user_instances:
+						acc_part = term_str[len(user) + 1:] if term_str.startswith(f"{user}.") else term_str.split(".", 1)[-1]
+						matched = (user, acc_part, term_str)
+						break
+
+				if matched:
+					seen_uids.add(matched[2])
+					targets.append(matched)
+				else:
+					not_found.append(term_str)
+
+		removed_ids: list[str] = []
+		stopped_count = 0
+		deleted_folders_count = 0
+
+		base_dst = Path(self.terminal_dst).resolve()
+
+		for user, acc_part, unique_id in targets:
+			inst = self.mt_instances.get(user, {}).get(unique_id)
+			if inst is None:
+				continue
+
+			# Always stop running/active MT5 processes before removing state
+			if inst.get("running") or inst.get("pid") or inst.get("process"):
+				await self.stop_mt(user, acc_part)
+				stopped_count += 1
+
+			# Optionally delete only this specific instance folder on disk
+			if delete_files:
+				is_safe_name = (
+					bool(unique_id)
+					and unique_id not in PROTECTED_DIR_NAMES
+					and "/" not in unique_id
+					and "\\" not in unique_id
+					and ".." not in unique_id
+				)
+				if is_safe_name:
+					folder_path = Path(self.terminal_dst) / unique_id
+					try:
+						resolved_folder = folder_path.resolve()
+						if resolved_folder.parent == base_dst and folder_path.exists():
+							await self.del_contents(str(folder_path))
+							deleted_folders_count += 1
+					except Exception as e:
+						self._logger.error(f"Errore controllo/rimozione cartella {folder_path}: {e}")
+				else:
+					self._logger.warning(f"Saltata eliminazione cartella per nome non sicuro: {unique_id}")
+
+			if user in self.mt_instances and unique_id in self.mt_instances[user]:
+				del self.mt_instances[user][unique_id]
+				removed_ids.append(unique_id)
+
+			if user in self.mt_instances and not self.mt_instances[user]:
+				del self.mt_instances[user]
+
+		if clear_all:
+			self.mt_instances.clear()
+
+		if clear_all or removed_ids:
+			self.save_instances()
+		self._logger.info(
+			f"Pulizia istanze completata: clear_all={clear_all}, delete_files={delete_files}, "
+			f"rimosse={len(removed_ids)}, fermate={stopped_count}, cartelle_eliminate={deleted_folders_count}"
+		)
+
+		return {
+			"removed_ids": removed_ids,
+			"removed_count": len(removed_ids),
+			"stopped_count": stopped_count,
+			"deleted_folders_count": deleted_folders_count,
+			"not_found": not_found,
+			"clear_all": clear_all,
+			"delete_files": delete_files
+		}
+
 	def update_instances(self):
 		for user in list(self.mt_instances.keys()):
-			for unique_id in list(self.mt_instances[user].keys()):
-				mt_data = self.mt_instances[user][unique_id]
+			user_instances = self.mt_instances.get(user)
+			if not isinstance(user_instances, dict):
+				continue
+			for unique_id in list(user_instances.keys()):
+				mt_data = self.mt_instances.get(user, {}).get(unique_id)
+				if not mt_data:
+					continue
 				common = mt_data.get("config", {}).get("common", {})
 				account = common.get("login")
 				password = common.get("password")
@@ -298,10 +416,14 @@ class MTmanager(MTcontext):
 					if not mt_info:
 						continue
 
-					self.mt_instances[user][unique_id]["balance"] = mt_info.get("balance", "-")
-					self.mt_instances[user][unique_id]["equity"] = mt_info.get("equity", "-")
-					self.mt_instances[user][unique_id]["margin"] = mt_info.get("margin", "-")
-					self.mt_instances[user][unique_id]["profit"] = mt_info.get("profit", "-")
+					current_inst = self.mt_instances.get(user, {}).get(unique_id)
+					if not current_inst:
+						continue
+
+					current_inst["balance"] = mt_info.get("balance", "-")
+					current_inst["equity"] = mt_info.get("equity", "-")
+					current_inst["margin"] = mt_info.get("margin", "-")
+					current_inst["profit"] = mt_info.get("profit", "-")
 
 	def save_instances(self):
 		"""

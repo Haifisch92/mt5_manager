@@ -34,9 +34,41 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Fallback light-dismiss for native <dialog closedby="any"> on browsers without closedBy support (e.g. Safari)
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const isOutsideDialog = (e, dialog) => {
+            const r = dialog.getBoundingClientRect();
+            return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        document.querySelectorAll('dialog[closedby="any"]').forEach(dialog => {
+            let pressedOutside = false;
+            dialog.addEventListener('pointerdown', (e) => {
+                pressedOutside = isOutsideDialog(e, dialog);
+            });
+            dialog.addEventListener('pointerup', (e) => {
+                if (dialog.getAttribute('closedby') === 'any' && pressedOutside && isOutsideDialog(e, dialog)) {
+                    dialog.close();
+                }
+                pressedOutside = false;
+            });
+        });
+    }
+
+    const cleanupModal = document.getElementById('cleanupModal');
+    if (cleanupModal) {
+        cleanupModal.addEventListener('cancel', (e) => {
+            if (isCleanupSubmitting) {
+                e.preventDefault();
+            }
+        });
+        cleanupModal.addEventListener('close', () => {
+            cleanupModal.returnValue = '';
+        });
+    }
+
     // Auto-refresh terminals and system status every 2 seconds when no modal is open
     setInterval(() => {
-        const isModalOpen = document.querySelector('.modal.open');
+        const isModalOpen = document.querySelector('.modal.open, dialog[open]');
         if (!isModalOpen) {
             loadTerminals(true);
         }
@@ -604,6 +636,274 @@ function closeAllModals() {
     closeCreateModal();
     closePasswordModal();
     closeTelemetryModal();
+}
+
+/* Cleanup Modal (Pulizia selettiva o completa di mt_instances e instances.json) */
+let isCleanupSubmitting = false;
+
+async function openCleanupModal() {
+    const dialog = document.getElementById('cleanupModal');
+    const listContainer = document.getElementById('cleanupListContainer');
+    const clearAllCheckbox = document.getElementById('cleanupClearAll');
+    const deleteFilesCheckbox = document.getElementById('cleanupDeleteFiles');
+    const countLabel = document.getElementById('cleanupListCount');
+
+    if (!dialog || !listContainer) return;
+
+    if (clearAllCheckbox) {
+        clearAllCheckbox.checked = false;
+        clearAllCheckbox.indeterminate = false;
+    }
+    if (deleteFilesCheckbox) deleteFilesCheckbox.checked = false;
+    if (countLabel) countLabel.textContent = 'Terminali trovati: ...';
+    listContainer.innerHTML = '<div class="cleanup-empty-state"><i class="fa-solid fa-spinner fa-spin"></i><span>Caricamento istanze...</span></div>';
+    updateCleanupSummary();
+
+    if (!dialog.open) {
+        dialog.showModal();
+    }
+
+    try {
+        const response = await fetch('/api/terminals?_t=' + Date.now());
+        if (!response.ok) throw new Error('Impossibile recuperare la lista dei terminali');
+        const terminals = await response.json();
+        renderCleanupList(terminals);
+    } catch (err) {
+        listContainer.innerHTML = `<div class="cleanup-empty-state"><i class="fa-solid fa-triangle-exclamation"></i><span>${escapeHtml(err.message)}</span></div>`;
+        if (countLabel) countLabel.textContent = 'Terminali trovati: 0';
+        updateCleanupSummary();
+    }
+}
+
+function closeCleanupModal() {
+    if (isCleanupSubmitting) return;
+    const dialog = document.getElementById('cleanupModal');
+    if (dialog?.open) {
+        dialog.close();
+    }
+}
+
+function renderCleanupList(terminals) {
+    const listContainer = document.getElementById('cleanupListContainer');
+    const countLabel = document.getElementById('cleanupListCount');
+    if (!listContainer) return;
+
+    const sorted = [...(terminals || [])].sort((a, b) => {
+        if (Boolean(a.running) !== Boolean(b.running)) {
+            return a.running ? -1 : 1;
+        }
+        return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+
+    if (countLabel) {
+        countLabel.textContent = `Terminali trovati: ${sorted.length}`;
+    }
+
+    if (sorted.length === 0) {
+        listContainer.innerHTML = `
+            <div class="cleanup-empty-state">
+                <i class="fa-solid fa-inbox"></i>
+                <span>Nessuna istanza MT5 presente al momento.</span>
+                <span>Puoi comunque spuntare <strong>Pulisci tutto</strong> per azzerare il dizionario interno e <code>instances.json</code>.</span>
+            </div>
+        `;
+        updateCleanupSummary();
+        return;
+    }
+
+    const preSelectAll = Boolean(document.getElementById('cleanupClearAll')?.checked);
+
+    listContainer.innerHTML = '';
+    sorted.forEach((mt, idx) => {
+        const isRunning = Boolean(mt.running) || mt.status === 'Running';
+        const itemId = `cleanup-item-${idx}`;
+        const rowHtml = `
+            <label class="cleanup-item ${preSelectAll ? 'is-selected' : ''}" for="${itemId}">
+                <input type="checkbox" id="${itemId}" class="cleanup-item-checkbox"
+                    value="${escapeHtml(mt.id)}" data-running="${isRunning ? '1' : '0'}"
+                    ${preSelectAll ? 'checked' : ''}
+                    onchange="handleCleanupItemChange()">
+                <div class="cleanup-item-info">
+                    <div class="cleanup-item-title-row">
+                        <span class="cleanup-item-name">${escapeHtml(mt.name || mt.id)}</span>
+                        <span class="id-pill"><i class="fa-solid fa-fingerprint"></i> ${escapeHtml(mt.id)}</span>
+                    </div>
+                    <div class="cleanup-item-meta">
+                        <span><i class="fa-solid fa-server"></i> ${escapeHtml(mt.server || 'Standard')}</span>
+                        <span><i class="fa-solid fa-hashtag"></i> Conto: ${escapeHtml(mt.account_id || mt.login || '-')}</span>
+                    </div>
+                </div>
+                <div class="status-indicator ${isRunning ? 'status-running' : 'status-stopped'}">
+                    <span class="status-pulse-dot"></span>
+                    <span class="status-label">${isRunning ? 'Running' : 'Stopped'}</span>
+                </div>
+            </label>
+        `;
+        listContainer.insertAdjacentHTML('beforeend', rowHtml);
+    });
+
+    updateCleanupSummary();
+}
+
+function handleCleanupClearAllChange(isChecked) {
+    const clearAllCheckbox = document.getElementById('cleanupClearAll');
+    if (clearAllCheckbox) {
+        clearAllCheckbox.indeterminate = false;
+    }
+    const checkboxes = document.querySelectorAll('#cleanupListContainer .cleanup-item-checkbox');
+    checkboxes.forEach(cb => {
+        cb.checked = isChecked;
+        cb.closest('.cleanup-item')?.classList.toggle('is-selected', isChecked);
+    });
+    updateCleanupSummary();
+}
+
+function handleCleanupItemChange() {
+    const checkboxes = Array.from(document.querySelectorAll('#cleanupListContainer .cleanup-item-checkbox'));
+    const clearAllCheckbox = document.getElementById('cleanupClearAll');
+
+    let checkedCount = 0;
+    checkboxes.forEach(cb => {
+        cb.closest('.cleanup-item')?.classList.toggle('is-selected', cb.checked);
+        if (cb.checked) {
+            checkedCount += 1;
+        }
+    });
+
+    if (clearAllCheckbox && checkboxes.length > 0) {
+        const allChecked = checkedCount === checkboxes.length;
+        const someChecked = checkedCount > 0 && checkedCount < checkboxes.length;
+        clearAllCheckbox.checked = allChecked;
+        clearAllCheckbox.indeterminate = someChecked;
+    }
+
+    updateCleanupSummary();
+}
+
+function updateCleanupSummary() {
+    const checkboxes = Array.from(document.querySelectorAll('#cleanupListContainer .cleanup-item-checkbox'));
+    const selected = checkboxes.filter(cb => cb.checked);
+    const runningSelected = selected.filter(cb => cb.dataset.running === '1');
+
+    const clearAll = Boolean(document.getElementById('cleanupClearAll')?.checked);
+    const deleteFiles = Boolean(document.getElementById('cleanupDeleteFiles')?.checked);
+    const deleteFilesRow = document.getElementById('cleanupDeleteFilesRow');
+    const selectedPill = document.getElementById('cleanupSelectedCount');
+    const warningBanner = document.getElementById('cleanupWarningBanner');
+    const submitBtn = document.getElementById('cleanupSubmitBtn');
+
+    if (deleteFilesRow) {
+        deleteFilesRow.classList.toggle('is-active', deleteFiles);
+    }
+
+    const effectiveSelection = clearAll || selected.length > 0;
+
+    if (selectedPill) {
+        if (clearAll) {
+            selectedPill.textContent = checkboxes.length > 0
+                ? `Tutte (${checkboxes.length}) + Reset`
+                : 'Reset completo';
+        } else {
+            selectedPill.textContent = selected.length === 1
+                ? '1 selezionato'
+                : `${selected.length} selezionati`;
+        }
+        selectedPill.classList.toggle('has-selection', effectiveSelection);
+    }
+
+    if (warningBanner) {
+        const notices = [];
+        if (runningSelected.length > 0) {
+            notices.push(
+                runningSelected.length === 1
+                    ? '1 terminale selezionato è attivo e verrà fermato automaticamente prima della rimozione.'
+                    : `${runningSelected.length} terminali selezionati sono attivi e verranno fermati automaticamente prima della rimozione.`
+            );
+        }
+        if (deleteFiles && effectiveSelection) {
+            notices.push('Azione irreversibile: verranno eliminate anche le cartelle su disco dei terminali rimossi.');
+        }
+
+        if (notices.length > 0) {
+            warningBanner.hidden = false;
+            warningBanner.classList.toggle('is-danger', deleteFiles && effectiveSelection);
+            warningBanner.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i><span>${notices.map(escapeHtml).join(' ')}</span>`;
+        } else {
+            warningBanner.hidden = true;
+            warningBanner.classList.remove('is-danger');
+            warningBanner.innerHTML = '';
+        }
+    }
+
+    if (submitBtn && !isCleanupSubmitting) {
+        submitBtn.disabled = !effectiveSelection;
+        let label = 'Rimuovi Selezionati';
+        if (clearAll) {
+            label = deleteFiles ? 'Pulisci Tutto ed Elimina File' : 'Pulisci Tutto';
+        } else if (selected.length === 1) {
+            label = deleteFiles ? 'Rimuovi 1 Istanza ed Elimina File' : 'Rimuovi 1 Istanza';
+        } else if (selected.length > 1) {
+            label = deleteFiles
+                ? `Rimuovi ${selected.length} Istanze ed Elimina File`
+                : `Rimuovi ${selected.length} Istanze`;
+        }
+        submitBtn.innerHTML = `<i class="fa-solid fa-trash-can"></i> ${label}`;
+    }
+}
+
+async function handleCleanupSubmit(event) {
+    event.preventDefault();
+    if (isCleanupSubmitting) return;
+
+    const selectedIds = Array.from(
+        document.querySelectorAll('#cleanupListContainer .cleanup-item-checkbox:checked')
+    ).map(cb => cb.value);
+    const clearAll = Boolean(document.getElementById('cleanupClearAll')?.checked);
+    const deleteFiles = Boolean(document.getElementById('cleanupDeleteFiles')?.checked);
+
+    if (!clearAll && selectedIds.length === 0) {
+        showToast('Seleziona almeno un terminale oppure attiva "Pulisci tutto".', 'warning');
+        return;
+    }
+
+    const dialog = document.getElementById('cleanupModal');
+    const submitBtn = document.getElementById('cleanupSubmitBtn');
+    isCleanupSubmitting = true;
+    dialog?.setAttribute('closedby', 'none');
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Pulizia in corso...';
+    }
+
+    try {
+        const response = await fetch('/api/instances/clear', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                instance_ids: selectedIds,
+                clear_all: clearAll,
+                delete_files: deleteFiles
+            })
+        });
+
+        const resData = await response.json();
+        if (response.ok) {
+            showToast(resData.message || 'Pulizia completata con successo!', 'success');
+            isCleanupSubmitting = false;
+            dialog?.setAttribute('closedby', 'any');
+            closeCleanupModal();
+            lastTerminalsJson = null;
+            await loadTerminals();
+        } else {
+            showToast(resData.detail || 'Errore durante la pulizia delle istanze', 'error');
+        }
+    } catch (err) {
+        showToast(`Errore di rete durante la pulizia: ${err.message}`, 'error');
+    } finally {
+        isCleanupSubmitting = false;
+        dialog?.setAttribute('closedby', 'any');
+        updateCleanupSummary();
+    }
 }
 
 /* Backup Export */

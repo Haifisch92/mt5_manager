@@ -162,9 +162,12 @@ async def update_worker_loop():
 
             # Step 1: Check process liveness for each managed instance
             for user in list(manager.mt_instances.keys()):
-                for unique_id in list(manager.mt_instances[user].keys()):
-                    inst = manager.mt_instances[user][unique_id]
-                    if not inst.get("running"):
+                user_instances = manager.mt_instances.get(user)
+                if not isinstance(user_instances, dict):
+                    continue
+                for unique_id in list(user_instances.keys()):
+                    inst = manager.mt_instances.get(user, {}).get(unique_id)
+                    if not inst or not inst.get("running"):
                         continue
 
                     proc = inst.get("process")

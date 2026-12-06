@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 
-from .schemas import MTRestoreSchema, MTSettingsSchema
+from .schemas import MTRestoreSchema, MTSettingsSchema, MTClearInstancesSchema
 from utility import (
     manager,
     logger,
@@ -146,6 +146,70 @@ async def restore_backup(payload: MTRestoreSchema):
         "restored_count": restored_count,
         "started_count": started_count,
         "errors": errors
+    }
+
+
+@router.post("/api/instances/clear")
+async def clear_instances(payload: MTClearInstancesSchema):
+    """
+    Remove selected MT5 instances (or all instances when clear_all=True)
+    from manager.mt_instances and update instances.json.
+    Always stops running MT5 processes first and optionally removes disk folders.
+    """
+    cleaned_ids = [
+        item.strip()
+        for item in payload.instance_ids
+        if isinstance(item, str) and item.strip()
+    ]
+
+    if not payload.clear_all and not cleaned_ids:
+        raise HTTPException(
+            status_code=400,
+            detail="Seleziona almeno un terminale oppure attiva 'Pulisci tutto'."
+        )
+
+    try:
+        result = await manager.clear_instances(
+            instance_ids=cleaned_ids,
+            clear_all=payload.clear_all,
+            delete_files=payload.delete_files
+        )
+    except Exception as e:
+        logger.error(f"Errore durante la pulizia delle istanze: {e}")
+        raise HTTPException(status_code=500, detail=f"Errore durante la pulizia: {str(e)}")
+
+    if not payload.clear_all and result["removed_count"] == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Nessuno dei terminali selezionati è stato trovato."
+        )
+
+    removed_count = result["removed_count"]
+    stopped_count = result["stopped_count"]
+    deleted_folders = result["deleted_folders_count"]
+
+    if payload.clear_all:
+        msg = f"Pulizia completa eseguita: {removed_count} istanze rimosse, instances.json svuotato"
+    else:
+        label = "istanza rimossa" if removed_count == 1 else "istanze rimosse"
+        msg = f"{removed_count} {label} da memoria e instances.json"
+
+    details = []
+    if stopped_count > 0:
+        details.append(f"{stopped_count} fermate" if stopped_count != 1 else "1 fermata")
+    if payload.delete_files:
+        details.append(
+            f"{deleted_folders} cartelle eliminate"
+            if deleted_folders != 1
+            else "1 cartella eliminata"
+        )
+    if details:
+        msg += f" ({', '.join(details)})"
+
+    return {
+        "status": "success",
+        "message": msg,
+        **result
     }
 
 

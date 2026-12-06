@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Trader Hub</title>
-    <link rel="stylesheet" href="/static/styles.css?v=2.7">
+    <link rel="stylesheet" href="/static/styles.css?v=2.8">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 </head>
 
@@ -59,7 +59,7 @@
                 </div>
                 <p class="subtitle">Gestisci, avvia e monitora le istanze isolate in esecuzione</p>
             </div>
-            <div style="display: flex; align-items: center; gap: 12px;">
+            <div class="page-header-actions">
                 <div class="policy-selector-box" title="Comportamento in caso di chiusura imprevista o manuale di una MT">
                     <i class="fa-solid fa-power-off policy-icon"></i>
                     <span class="policy-label">Chiusura MT:</span>
@@ -68,6 +68,10 @@
                         <option value="auto_restart">Riavvio forzato</option>
                     </select>
                 </div>
+                <button type="button" class="btn btn-danger-outline" id="openCleanupBtn" onclick="openCleanupModal()"
+                    title="Seleziona le istanze MT5 da rimuovere dal dizionario interno e da instances.json">
+                    <i class="fa-solid fa-broom"></i> Pulisci Istanze
+                </button>
             </div>
 
         </div>
@@ -263,10 +267,64 @@
         </div>
     </div>
 
+    <!-- Modal 3: Pulizia Istanze MT5 (Native Dialog) -->
+    <dialog class="native-modal" id="cleanupModal" closedby="any" aria-labelledby="cleanupModalTitle">
+        <div class="native-modal-surface">
+            <div class="modal-header">
+                <div class="modal-title-group">
+                    <i class="fa-solid fa-broom modal-icon modal-icon-danger"></i>
+                    <div>
+                        <h2 id="cleanupModalTitle">Pulizia Istanze MT5</h2>
+                        <span class="modal-subtitle">Seleziona le istanze da rimuovere da memoria e <code>instances.json</code></span>
+                    </div>
+                </div>
+                <button type="button" class="close-btn" onclick="closeCleanupModal()" aria-label="Chiudi">&times;</button>
+            </div>
+
+            <form id="cleanupForm" onsubmit="handleCleanupSubmit(event)">
+                <div class="cleanup-list-header">
+                    <span class="cleanup-list-title" id="cleanupListCount">Terminali trovati: 0</span>
+                    <span class="cleanup-selected-pill" id="cleanupSelectedCount">0 selezionati</span>
+                </div>
+
+                <div class="cleanup-list" id="cleanupListContainer">
+                    <div class="cleanup-empty-state">Caricamento terminali...</div>
+                </div>
+
+                <div class="cleanup-options-box">
+                    <label class="cleanup-option-row" for="cleanupClearAll">
+                        <input type="checkbox" id="cleanupClearAll" onchange="handleCleanupClearAllChange(this.checked)">
+                        <div class="cleanup-option-text">
+                            <span class="cleanup-option-title">Pulisci tutto</span>
+                            <span class="cleanup-option-desc">Seleziona tutte le istanze, svuota completamente il dizionario interno e riscrive <code>instances.json</code> come <code>{}</code>.</span>
+                        </div>
+                    </label>
+
+                    <label class="cleanup-option-row cleanup-option-danger" id="cleanupDeleteFilesRow" for="cleanupDeleteFiles">
+                        <input type="checkbox" id="cleanupDeleteFiles" onchange="updateCleanupSummary()">
+                        <div class="cleanup-option-text">
+                            <span class="cleanup-option-title"><i class="fa-solid fa-folder-minus"></i> Elimina anche i file su disco</span>
+                            <span class="cleanup-option-desc">Cancella definitivamente le cartelle dei terminali selezionati (<code>C:/Terminal/{id}</code>). Le cartelle sorgente MT5 non vengono toccate.</span>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="cleanup-warning-banner" id="cleanupWarningBanner" role="status" aria-live="polite" hidden></div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" onclick="closeCleanupModal()" autofocus>Annulla</button>
+                    <button type="submit" class="btn btn-danger" id="cleanupSubmitBtn" disabled>
+                        <i class="fa-solid fa-trash-can"></i> Rimuovi Selezionati
+                    </button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
     <!-- Toast Notifications Container -->
     <div class="toast-container" id="toastContainer"></div>
 
-    <script src="/static/script.js?v=2.7"></script>
+    <script src="/static/script.js?v=2.9"></script>
 </body>
 
 </html>

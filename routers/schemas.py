@@ -34,3 +34,19 @@ class MTSettingsSchema(BaseModel):
         description="Policy chiusura imprevista/manuale: 'keep_stopped' oppure 'auto_restart'"
     )
 
+
+class MTClearInstancesSchema(BaseModel):
+    instance_ids: list[str] = Field(
+        default_factory=list,
+        description="Lista di unique_id (es. 'gabriel.12345') da rimuovere. Ignorata se clear_all=True."
+    )
+    clear_all: bool = Field(
+        False,
+        description="Se True svuota completamente il dizionario mt_instances e riscrive instances.json come {}"
+    )
+    delete_files: bool = Field(
+        False,
+        description="Se True elimina anche le cartelle su disco dei terminali rimossi"
+    )
+
+
